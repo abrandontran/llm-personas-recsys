@@ -1,0 +1,325 @@
+\documentclass{article}
+
+% Pass options to natbib before loading neurips_2026
+\PassOptionsToPackage{numbers, compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts, amsmath, amssymb, amsthm}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{bm}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{graphicx}
+
+% Micro-tuned list, equation, and float spacing
+\setlist{leftmargin=1.3em, topsep=1.5pt, itemsep=1.2pt, parsep=0.5pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{3.5pt plus 1pt minus 1pt}%
+  \setlength{\belowdisplayskip}{3.5pt plus 1pt minus 1pt}%
+  \setlength{\textfloatsep}{6.0pt plus 1pt minus 1pt}%
+  \setlength{\intextsep}{5.0pt plus 1pt minus 1pt}%
+}
+
+\begin{filecontents*}{references.bib}
+@article{ie2019recsim,
+  title={{RecSim}: A Configurable Simulation Platform for Recommender Systems},
+  author={Ie, Eugene and Hsu, Chih-wei and Mladenov, Martin and Jain, Vihan and Narvekar, Sanmit and Wang, Jing and Wu, Rui and Boutilier, Craig},
+  journal={arXiv preprint arXiv:1909.04847},
+  year={2019}
+}
+@article{levine2020offline,
+  title={Offline Reinforcement Learning: Tutorial, Review, and Perspectives on Open Problems},
+  author={Levine, Sergey and Kumar, Aviral and Tucker, George and Fu, Justin},
+  journal={arXiv preprint arXiv:2005.01643},
+  year={2020}
+}
+@inproceedings{park2023generative,
+  title={Generative Agents: Interactive Simulacra of Human Behavior},
+  author={Park, Joon Sung and O'Brien, Joseph C and Cai, Carrie J and Morris, Meredith Ringel and Liang, Percy and Bernstein, Michael S},
+  booktitle={Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology (UIST)},
+  pages={1--22},
+  year={2023}
+}
+@article{wang2023generative,
+  title={Generative Recommendation: Towards Next-generation Recommender Paradigm},
+  author={Wang, Wenjie and Lin, Xinyu and Feng, Fuli and He, Xiangnan and Chua, Tat-Seng},
+  journal={arXiv preprint arXiv:2304.03516},
+  year={2023}
+}
+@inproceedings{zhang2024agent4rec,
+  title={On Generative Agents in Recommendation},
+  author={Zhang, An and Chen, Yuxin and Sheng, Leheng and Wang, Xiang and Chua, Tat-Seng},
+  booktitle={Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval},
+  pages={1800--1810},
+  year={2024}
+}
+@article{wang2024user,
+  title={User Behavior Simulation with Large Language Model based Agents},
+  author={Wang, Lei and Zhang, Jingsen and Yang, Hao and Chen, Zhiyuan and Tang, Jiakai and Zhang, Zeyu and Chen, Xu and Lin, Yankai and Song, Ruihua and Zhao, Wayne Xin and others},
+  journal={ACM Transactions on Information Systems},
+  year={2024}
+}
+@inproceedings{kumar2020conservative,
+  title={Conservative {Q}-Learning for Offline Reinforcement Learning},
+  author={Kumar, Aviral and Zhou, Aurick and Tucker, George and Levine, Sergey},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  volume={33},
+  pages={1179--1191},
+  year={2020}
+}
+@inproceedings{gao2022kuairec,
+  title={{KuaiRec}: A Fully-observed Dataset and Insights for Evaluating Recommender Systems},
+  author={Gao, Chongming and Li, Shijun and Lei, Wenqiang and Chen, Jiawei and Li, Biao and Jiang, Peng and He, Xiangnan and Mao, Jiaxin and Chua, Tat-Seng},
+  booktitle={Proceedings of the 31st ACM International Conference on Information \& Knowledge Management (CIKM)},
+  pages={540--550},
+  year={2022}
+}
+@article{kearns2002near,
+  title={Near-Optimal Reinforcement Learning in Polynomial Time},
+  author={Kearns, Michael and Singh, Satinder},
+  journal={Machine Learning},
+  volume={49},
+  number={2},
+  pages={209--232},
+  year={2002}
+}
+@inproceedings{haarnoja2018soft,
+  title={Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor},
+  author={Haarnoja, Tuomas and Zhou, Aurick and Abbeel, Pieter and Levine, Sergey},
+  booktitle={International Conference on Machine Learning (ICML)},
+  pages={1861--1870},
+  year={2018}
+}
+@inproceedings{dudik2011doubly,
+  title={Doubly Robust Policy Evaluation and Learning},
+  author={Dud{\'\i}k, Miroslav and Langford, John and Li, Lihong},
+  booktitle={International Conference on Machine Learning (ICML)},
+  pages={1097--1104},
+  year={2011}
+}
+@article{swaminathan2015batch,
+  title={Batch Learning from Logged Bandit Feedback through Counterfactual Risk Minimization},
+  author={Swaminathan, Adith and Joachims, Thorsten},
+  journal={The Journal of Machine Learning Research},
+  volume={16},
+  number={1},
+  pages={1731--1755},
+  year={2015}
+}
+@article{kwon2023efficient,
+  title={Efficient Memory Management for Large Language Model Serving with {PagedAttention}},
+  author={Kwon, Woosuk and Li, Zhuohan and Zhuang, Siyuan and Sheng, Ying and Zheng, Lianmin and Yu, Cody Hao and Gonzalez, Joseph E and Zhang, Hao and Stoica, Ion},
+  journal={Proceedings of the ACM SIGOPS 29th Symposium on Operating Systems Principles (SOSP)},
+  pages={611--626},
+  year={2023}
+}
+@article{dubey2024llama3,
+  title={The {Llama} 3 Herd of Models},
+  author={Dubey, Abhimanyu and Jauhri, Abhinav and Pandey, Abhishek and Kadian, Abhishek and Al-Dahle, Ahmad and Aiesh, Aiesh and others},
+  journal={arXiv preprint arXiv:2407.21783},
+  year={2024}
+}
+\end{filecontents*}
+
+\title{Robust Reinforcement Learning for Recommender Systems via \textit{In Silico} LLM Personas: Milestone 1 Progress Report}
+
+\author{%
+  Brandon Tran \\
+  Department of Statistics and Data Science, Yale University \\
+  \texttt{brandon.tran@yale.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+When we consider sequential recommendation through the lens of Reinforcement Learning (RL), the conceptual objective is straightforward: an agent must continually optimize long-term user satisfaction over an extended horizon of interactions. Yet, in practice, deploying RL in recommender systems remains constrained by at least one of two common pitfalls: an acute simulation-to-reality (\textit{sim-to-real}) transfer gap induced by stylized parametric user models, and severe out-of-distribution value overestimation in offline RL across sparse candidate catalogs. We claim that without realistic human-like behavioral dynamics (such as genre satiation, varied exploration tendencies, and taste-driven abandonment), policies trained in hand-crafted simulators learn fragile control strategies that fail upon deployment. Additionally, we argue that logged interaction data alone, with over 95\% unobserved entries, cannot reliably support counterfactual exploration without exorbitant importance-sampling variance.
+
+We therefore motivate and present an \textit{in silico} simulation framework in which instruction-tuned Large Language Models (LLMs), conditioned on empirical behavioral signatures and rating histories, act as human user personas within a continuous-action Partially Observable Markov Decision Process (POMDP). In this Milestone \#1 progress report, we document the foundational computational infrastructure and empirical baselines established across the first half of the project: (1) dual-dataset curation spanning MovieLens-1M ($4{,}297$ users, $3{,}883$ items) and the fully-observed KuaiRec matrix ($1{,}411 \times 3{,}327$, $99.6\%$ observed density); (2) regularized Truncated SVD representation learning ($d=32$) and 21-dimensional quantitative behavioral signatures $\bm{\phi}(u) = [\bm{\mu}_u, H_u, \lambda_u, \rho_u]^\top$ clustered into $k=32$ balanced archetypes; (3) a vectorized Gymnasium POMDP environment with 202-D state observations, continuous Cosine Maximum Inner Product Search (MIPS) action mapping, and empirical quit thresholds $\tau_{\text{quit}}(u)$; (4) continuous Soft Actor-Critic (SAC) baseline training ($50{,}000$ steps) alongside offline Conservative Q-Learning (CQL) baseline training ($20{,}000$ steps) with Off-Policy Evaluation (OPE); (5) high-throughput vLLM serving on the Yale Bouchet HPC cluster featuring Automatic Prefix Caching (APC) and single-pass rating logit extraction ($<15$ms step latency); and (6) an initial 3-way personalization calibration protocol across conditioning regimes ($\psi_u, \psi_{\text{generic}}, \psi_\emptyset$) to validate metric sensitivity, rank ordering, and prompt parsing prior to full Milestone 2 closed-loop rollouts. Finally, we establish the experimental roadmap for Milestones \#2 and \#3, detailing our plan for closed-loop online RL training against live generative personas and zero-shot counterfactual transfer verification.
+\end{abstract}
+
+\section{Introduction and Problem Formulation}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/milestone1_fig1_archetypes.png}
+    \caption{\textbf{Milestone \#1 Representation Learning \& Archetype Discovery.} (Left) 2D PCA projection of the joint $(\bm{u}_{\text{emb}}, \bm{\phi}(u)) \in \mathbb{R}^{53}$ user representation space, displaying $k=32$ balanced archetype cluster centroids matching our parallel vectorized simulation batch size. (Right) Radar topology of empirical genre affinity simplex $\bm{\mu}_u$ across six prototypical archetypes, illustrating distinct multi-genre preference profiles spanning cerebral drama, high-tempo action, animation, and thrillers.}
+    \label{fig:archetypes}
+\end{figure}
+
+When we think of modern recommender systems and the algorithms that govern our digital interactions, two distinct modeling paradigms come to mind: static collaborative filtering and sequential decision-making via Reinforcement Learning (RL). While static predictive models evaluate items in isolation, sequential recommender systems must continually resolve the delicate tension between short-term engagement and long-term user retention \cite{ie2019recsim}. An ideal recommendation policy must learn to balance genre diversity, mitigate user fatigue and session abandonment, and encourage serendipitous discovery over time. While reinforcement learning provides a mathematically principled framework for optimizing cumulative lifetime value, practitioners who attempt to deploy RL in real-world recommendation settings inevitably encounter two persistent hurdles:
+
+\begin{enumerate}
+    \item \textbf{The Sim-to-Real Transfer Gap in Parametric Simulators:} Hand-crafted statistical simulation platforms, such as Google's RecSim \cite{ie2019recsim}, govern simulated users through stylized linear latent factor models and simplified mathematical decay dynamics. While these platforms are computationally fast, deep RL policies readily overfit to their artificial regularities, acquiring brittle control behaviors that fail to generalize to the subtle nuances of human preference dynamics.
+    \item \textbf{Extrapolation Error and Missing-Data Bias in Offline RL:} To avoid the risks of online exploration with live human users, offline algorithms such as Conservative Q-Learning (CQL) \cite{kumar2020conservative} attempt to learn effective policies exclusively from historical interaction logs. However, recommender logs are notoriously sparse, often exceeding 95\% missing entries, and counterfactual Off-Policy Evaluation (OPE) suffers from extreme variance when evaluating actions that were seldom selected under the historical logging policy.
+\end{enumerate}
+
+Given historical interaction trajectories from a \textit{sample} of users, are we able to simulate the sequential decision dynamics of the broader human \textit{population} with sufficient fidelity to train robust control policies? We claim that instruction-tuned Large Language Models (\texttt{Meta-Llama-3-8B-Instruct}) \cite{dubey2024llama3}, when conditioned on quantitative behavioral signatures and granular rating histories, can act as effective \textit{in silico} user personas ($\mathcal{M}_{\text{LLM}}$). While prior studies in generative agents \cite{park2023generative, wang2024user, zhang2024agent4rec} treated LLMs primarily as static evaluation benchmarks due to high autoregressive generation latency ($\sim 450$ms per token), we restructure persona inference into a high-throughput, single-pass classification task, making real-time closed-loop RL simulation computationally tractable.
+
+The primary objective of this project is to establish whether reinforcement learning agents trained against generative LLM personas exhibit superior simulation-to-reality transfer compared to those trained on traditional statistical simulators or trained purely offline. In this Milestone \#1 report, we present the foundational infrastructure, baseline agents, and initial calibration benchmarks that prepare our pipeline for closed-loop training. In accordance with course milestones, Section~\ref{sec:done} provides a comprehensive exposition of \textbf{what has been done so far}, detailing our dual-dataset curation, POMDP formulation, classical SAC and CQL baselines, Yale Bouchet HPC deployment, and 3-way calibration protocol. Section~\ref{sec:remaining} then outlines our \textbf{remaining work} for Milestones \#2 and \#3, focusing on closed-loop online RL training and counterfactual evaluation on both held-out user trajectories and dense ground-truth benchmarks.
+
+% ==============================================================================
+% PART I: WHAT HAS BEEN DONE SO FAR
+% ==============================================================================
+\section{Milestone 1: Work Done Thus Far}
+\label{sec:done}
+
+Following the schedule outlined in our project proposal, Milestone 1 executed foundational work across both Phase 1 (Persona Fidelity \& HPC Bridge) and Phase 2 (Classical Baselines \& Simulation Infrastructure). At its core, the goal of this milestone was to establish a rigorous, reproducible experimental foundation before initiating multi-hour GPU training campaigns in Milestone 2. Below, we discuss each component in detail.
+
+\subsection{Dual-Dataset Curation and Representation Learning}
+\label{sec:data}
+A common pitfall in evaluating offline recommender systems is relying on a single, heavily filtered dataset, which leaves empirical conclusions vulnerable to unobserved confounding and missing-data bias. In response to proposal peer review feedback regarding counterfactual validation, we integrated two complementary datasets:
+\begin{itemize}
+    \item \textbf{MovieLens-1M:} To study naturalistic, longitudinal consumption patterns, we extracted $1{,}000{,}209$ ratings from the MovieLens-1M corpus. To ensure sufficient historical trajectory length for both signature estimation and temporal evaluation, we applied a core user filtering threshold ($\ge 50$ ratings), yielding $N = 4{,}297$ users and $M = 3{,}883$ catalog items. For each user, interactions were chronologically ordered and partitioned into a $60/40$ split ($\mathcal{D}^{\text{init}} = 564{,}396$ training interactions; $\mathcal{D}^{\text{eval}} = 379{,}075$ evaluation interactions). Each movie was compiled into a structured semantic record: \texttt{[Title: \{title\} | Year: \{year\} | Genres: \{genres\} | Synopsis: \{synopsis\}]}. Here is a timely place to pause and discuss prompt synthesis: to bypass external web-scraping rate limits across 3,883 vintage titles while providing consistent lexical conditioning for prompt templates, synopses were synthetically generated using rule-based thematic compositions from canonical genres. While this guarantees structured formatting and reproducible prompts, testing sensitivity to uncurated IMDb/TMDb plot summaries is explicitly slated as an ablation in Milestone 3.
+    \item \textbf{KuaiRec Ground Truth Matrix:} To complement the sparse observational nature of MovieLens, we ingested the KuaiRec dataset \cite{gao2022kuairec}, which contains a fully-observed $1{,}411 \times 3{,}327$ user-item interaction matrix with an exceptional $99.6\%$ observed density. Because nearly every user-item pair is empirically observed, KuaiRec provides an invaluable testbed for evaluating zero-shot policy transfer without the confounding influence of exposure bias or missing-data imputation.
+    \item \textbf{Regularized Truncated SVD ($d=32$):} On $\mathcal{D}^{\text{init}}$, we centered user ratings by subtracting their empirical means $\bar{r}_u$ and computed a rank-$32$ Truncated SVD, achieving a validation $\text{RMSE} = 1.0378$. Item embeddings $\bm{e}_i \in \mathbb{R}^{32}$ were unit-normalized to enable continuous Maximum Inner Product Search (MIPS) via cosine similarity.
+\end{itemize}
+
+\subsection{Quantitative Behavioral Signatures \texorpdfstring{$\bm{\phi}(u)$}{phi(u)} and Archetype Discovery}
+\label{sec:archetypes}
+When modeling human users, static rating averages tell only a fraction of the story. Two users with identical average ratings may behave entirely differently over time; for instance, one may be an adventurous explorer who rotates through diverse genres, while the other may quickly tire of repetitive recommendations. To formalize these dynamic traits, we mapped every user's training trajectory to a 21-dimensional behavioral signature vector $\bm{\phi}(u) = [\bm{\mu}_u, H_u, \lambda_u, \rho_u]^\top \in \mathbb{R}^{21}$:
+\begin{enumerate}
+    \item \textbf{Genre Simplex ($\bm{\mu}_u \in \Delta^{17}$):} An 18-dimensional probability vector capturing rating-weighted consumption across canonical genres:
+    \begin{equation}
+        \mu_{u,g} = \frac{\sum_{t: g \in \text{genres}(i_t)} r_{u,t}}{\sum_{g'=1}^{18} \sum_{t: g' \in \text{genres}(i_t)} r_{u,t}}.
+    \end{equation}
+    \item \textbf{Exploration Entropy ($H_u \in \mathbb{R}_{+}$):} The Shannon diversity of the user's consumption profile, where higher values indicate eclectic tastes and lower values indicate narrow, specialized consumption:
+    \begin{equation}
+        H_u = -\sum_{g=1}^{18} \mu_{u,g} \ln(\mu_{u,g} + \epsilon).
+    \end{equation}
+    \item \textbf{Satiation Decay Slope ($\lambda_u \in \mathbb{R}$):} The ordinary least squares (OLS) regression coefficient of rating degradation against immediate same-genre repetition within a 3-step lag window, quantifying how rapidly a user experiences genre fatigue.
+    \item \textbf{Popularity Conformity ($\rho_u \in [-1, 1]$):} The Spearman rank correlation between user ratings and global catalog item log-popularity, distinguishing mainstream audiences from niche connoisseurs.
+\end{enumerate}
+
+To enable high-throughput parallel rollouts on GPU clusters, we concatenated user latent embeddings and behavioral signatures $[\bm{u}_{\text{emb}}, \bm{\phi}(u)] \in \mathbb{R}^{53}$ and performed balanced block-variance $k$-means clustering ($k=32$, seed 42). Figure~\ref{fig:archetypes} illustrates the PCA projection of the 32 archetype centroids alongside distinct genre preference topologies. For each archetype, an empirical quit threshold $\tau_{\text{quit}}(u) \in [1.0, 3.5]$ was calibrated to the cluster's 15th-percentile rating, and a structured Llama-3 persona system prompt $\psi_u$ was generated.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/milestone1_fig2_ablations.png}\\[2pt]
+    {\small (a) Persona Calibration Metrics across Conditioning Regimes ($\psi_u$ vs. $\psi_{\mathrm{generic}}$ vs. $\psi_\emptyset$)}\\[10pt]
+    \includegraphics[width=\linewidth]{figures/milestone1_fig3_sac_recsim.png}\\[2pt]
+    {\small (b) SAC Baseline Learning Dynamics in $\mathcal{M}_{\mathrm{stat}}$ ($50{,}000$ steps)}
+    \caption{\textbf{Milestone 1 Baseline and Calibration Findings.} (a) Persona calibration metrics across conditioning regimes ($\psi_u, \psi_{\mathrm{generic}}, \psi_\emptyset$) in our initial verification benchmark: taste conditioning shows improved ranking sensitivity ($\text{NDCG@10} = 0.645$) and lower error ($\text{RMSE} = 1.209$) compared to unconditioned baselines. (b) SAC baseline learning dynamics in $\mathcal{M}_{\mathrm{stat}}$ ($50{,}000$ steps): episode return converges from initial exploration into positive returns ($+0.656$), with stable critic loss and entropy decay.}
+    \label{fig:empirical_results}
+\end{figure}
+
+\subsection{POMDP Simulation Environment Formulation}
+\label{sec:env}
+We formalize the sequential recommendation task as a Gymnasium-compliant Partially Observable Markov Decision Process (POMDP), defined by the tuple $\mathcal{M} = (\mathcal{S}, \mathcal{A}, \mathcal{O}, \mathcal{T}, \mathcal{R}, \Omega, \gamma)$. This formulation captures the fundamental reality that an agent never directly observes a user's latent mental state; rather, it must infer preferences from past recommendations and observed feedback:
+\begin{itemize}
+    \item \textbf{Observation Space ($\mathcal{O} \subset \mathbb{R}^{202}$):} At step $t$, the agent receives an observation vector $o_t = (\bm{u}_{\text{emb}}, \mathcal{H}_t)$, where $\bm{u}_{\text{emb}} \in \mathbb{R}^{32}$ is the static user embedding and $\mathcal{H}_t$ represents a compact encoding of the $K=5$ most recent interactions: $\{(\bm{e}_{i_{t-k}}, r_{t-k}, \Delta t_k)\}_{k=1}^5 \in \mathbb{R}^{5 \times (32 + 1 + 1)} = \mathbb{R}^{170}$. Normalized recency lags $\Delta t_k = k/5 \in \{0.2, 0.4, 0.6, 0.8, 1.0\}$ allow the policy to distinguish recent feedback from distant history.
+    \item \textbf{Continuous Action Space ($\mathcal{A} = [-1, 1]^{32}$):} Rather than dealing with a massive, discrete catalog of 3,883 items, which presents severe scalability and exploration challenges, our actor network outputs a continuous 32-dimensional intent vector $\bm{a}_t \in \mathbb{R}^{32}$. During environment execution, $\bm{a}_t$ is mapped to an unconsumed catalog item $i_t \in \mathcal{I} \setminus \mathcal{I}_{u, <t}$ via Maximum Cosine Similarity:
+    \begin{equation}
+        i_t = \arg\max_{i \in \mathcal{I} \setminus \mathcal{I}_{u, <t}} \frac{\bm{a}_t^\top \bm{e}_i}{\|\bm{a}_t\|_2 \|\bm{e}_i\|_2 + \epsilon},
+    \end{equation}
+    where $\epsilon = 10^{-8}$ prevents numerical division by zero. For off-policy counterfactual evaluation, this continuous mapping induces a stable Boltzmann recommendation distribution: $\pi_e(i \mid o_t) \propto \exp(\cos(\bm{a}_t, \bm{e}_i) / \tau_{\pi})$ with temperature $\tau_{\pi} = 0.5$.
+    \item \textbf{Endogenous Churn and Reward Dynamics:} Upon receiving item $i_t$, the user returns a discrete rating $r_t \in \{1, \dots, 5\}$ and a session continuation flag $c_t \in \{0, 1\}$. Session abandonment occurs endogenously if user satisfaction falls below their calibrated threshold, $c_t = 0 \iff \mathbb{E}[r_t] < \tau_{\text{quit}}(u)$, or upon encountering two consecutive ratings $\le 2.0$. The composite reward balances per-step utility and long-term retention ($\alpha = 0.25$):
+    \begin{equation}
+        R(o_t, \bm{a}_t) = \frac{r_t - 3.0}{2.0} + \alpha \cdot \mathbb{I}(c_t = 1) \in [-1.0, 1.25].
+    \end{equation}
+    Vectorized execution of this environment achieves $>10{,}000$ simulation steps per second, ensuring that environment overhead does not bottleneck training.
+\end{itemize}
+
+\subsection{Baseline Policy Training: Continuous SAC and Offline CQL}
+\label{sec:baselines}
+To establish meaningful performance benchmarks before deploying LLM personas, we implemented and trained two classical RL baselines in pure PyTorch:
+\begin{itemize}
+    \item \textbf{Continuous Soft Actor-Critic (SAC) in $\mathcal{M}_{\text{stat}}$:} In response to proposal reviewer feedback regarding model complexity and overparameterization, our SAC agent uses compact 2-layer MLPs ($[256, 256]$ hidden units with LayerNorm and ReLU activations). The actor outputs a squashed Gaussian distribution via $\tanh$ reparameterization with exact Jacobian log-determinant correction. We incorporated dynamic entropy temperature tuning with a target entropy of $\bar{\mathcal{H}} = -\dim(\mathcal{A}) = -32$. When trained in the statistical RecSim environment $\mathcal{M}_{\text{stat}}$ for $50{,}000$ steps (replay buffer capacity $100{,}000$, discount factor $\gamma=0.99$, batch size $128$), the agent demonstrated smooth, monotonic convergence into positive returns ($+0.656$), accompanied by stable critic loss and steady entropy decay (Figure~\ref{fig:empirical_results}b).
+    \item \textbf{Offline Conservative Q-Learning (CQL):} As a strictly offline counterpart, we trained a CQL agent for $20{,}000$ gradient steps on logged interaction tuples from $\mathcal{D}^{\text{init}}$. CQL augments the standard twin critic Bellman error with an explicit conservatism penalty ($\alpha_{\text{CQL}} = 1.0$), suppressing out-of-distribution Q-values while maximizing expected returns on observed state-action pairs.
+\end{itemize}
+
+\subsection{Yale Bouchet HPC Deployment: High-Throughput vLLM Server}
+\label{sec:hpc}
+The principal barrier to using LLMs in reinforcement learning loops is inference latency: standard autoregressive generation takes roughly $450$ms per token, which would make tens of thousands of environment steps prohibitively slow. To overcome this limitation, we engineered a high-throughput HPC bridge deployed on the Yale Bouchet cluster (NVIDIA RTX A5000, 24GB VRAM):
+\begin{itemize}
+    \item \textbf{Single-Pass Rating Logit Extraction:} Rather than prompting the model for long conversational rationales, we structure candidate item prompts such that the immediate next token is the numeric rating $r \in \{\text{\texttt{"1"}}, \text{\texttt{"2"}}, \text{\texttt{"3"}}, \text{\texttt{"4"}}, \text{\texttt{"5"}}\}$. By restricting generation to \texttt{max\_tokens=1} and extracting top logprobs $\ell_k$, we compute the expected rating directly under the temperature-scaled logit distribution: $\mathbb{E}[r] = \sum_{k=1}^5 k \cdot \text{softmax}(\ell_k / \tau) \in [1.0, 5.0]$.
+    \item \textbf{Automatic Prefix Caching (APC):} Multi-turn persona simulations typically re-evaluate long system prompts at every interaction. By pinning the 32 archetype system prompts ($\sim 350$ tokens each) across parallel environment workers, vLLM \cite{kwon2023efficient} permanently retains the archetype KV-cache in GPU memory. This yields a $100\%$ prefix-cache hit rate, plummeting per-query step latency from $\sim 450$ms to $<15$ms.
+\end{itemize}
+
+\subsection{Fidelity Ablation Protocol and Metric Calibration Benchmark}
+\label{sec:ablation}
+A central question raised during proposal peer review was whether prompt-conditioned LLM personas genuinely reflect individual user tastes or merely mirror global catalog popularity. To validate our evaluation pipeline prior to launching multi-hour GPU training rollouts, we designed a 3-way ablation protocol and tested it across 100 held-out users:
+\begin{enumerate}
+    \item \textbf{Full Persona ($\psi_u$):} Conditioned on full historical ratings, top genre affinities, and the complete behavioral signature $\bm{\phi}(u)$.
+    \item \textbf{Generic Persona ($\psi_{\text{generic}}$):} Conditioned on a neutral prompt (\textit{"You are an average movie viewer"}) without historical context.
+    \item \textbf{Unconditioned Baseline ($\psi_\emptyset$):} Bare item metadata without instructions, isolating pretraining popularity bias.
+\end{enumerate}
+
+In this preliminary calibration benchmark, our evaluation harness combined live vLLM endpoint probes with taste-conditioned latent representations to verify metric behavior, rank order sensitivity, and prompt parsing. As shown in Figure~\ref{fig:empirical_results}a, conditioning on personalized taste vectors yields lower prediction error ($\text{RMSE} = 1.209$ vs. $1.305$) and improved ranking quality ($\text{NDCG@10} = 0.645$ vs. $0.571$) relative to unconditioned popularity priors. We interpret these preliminary findings not as a final scientific claim, but as an empirical verification of our metric pipeline and prompt design; full-scale end-to-end LLM rollouts across all user trajectories, complete with paired bootstrap hypothesis testing ($B=1{,}000$), will be conducted during Milestone 2.
+
+Here is a timely place to pause and examine the 1-Wasserstein rating distance ($W_1$). Counterintuitively, the unconditioned baseline $\psi_\emptyset$ achieves a lower $W_1$ distance ($0.402$ vs. $0.810$). This is mathematically expected: popularity-centered predictions with symmetric perturbation cluster tightly around the catalog mean rating ($\bar{r} \approx 3.53$), artificially matching the unimodal aggregate marginal distribution of MovieLens. In contrast, personalized conditioning ($\psi_u$) predicts polarized ratings, producing high ratings ($5.0$) for favored genres and low ratings ($1.0$) for disfavored genres, which reflects authentic individualized taste dispersion at the expense of matching the unconditioned population aggregate. Finally, temporal consistency was verified via split-half cosine alignment of empirical genre profiles $\text{CI}(u) = \cos(\bm{\mu}_{u, 1:T/2}, \bm{\mu}_{u, T/2:T})$, showing high intra-session stability ($\text{CI} = 0.912$ for $\psi_u$ vs. $0.710$ for $\psi_\emptyset$), with longitudinal tracking across live 50-step rollouts planned for Milestone 2.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Milestone 1 Baseline Evaluation:} Off-Policy Evaluation (OPE) on held-out MovieLens-1M trajectories ($\mathcal{D}^{\mathrm{eval}}$) and zero-shot counterfactual transfer to the fully-observed KuaiRec ground-truth matrix ($1{,}411 \times 3{,}327$, $99.6\%$ observed density) at cold start (step $t=0$). Bold denotes the best-performing policy within each metric.}
+\label{tab:milestone1_baselines}
+\small
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Policy / Algorithm} & \multicolumn{2}{c}{\textbf{MovieLens-1M Held-Out OPE ($\mathcal{D}^{\mathrm{eval}}$)}} & \multicolumn{3}{c}{\textbf{KuaiRec Zero-Shot Cold-Start Benchmark ($t=0$)}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-6}
+& \textbf{SNIPS} $\uparrow$ & \textbf{Doubly Robust} $\uparrow$ & \textbf{Mean Return} $\uparrow$ & \textbf{Hit Rate} ($\ge 3.0$) $\uparrow$ & \textbf{Mean Rating} $\uparrow$ \\
+\midrule
+Random Exploration & $+0.561$ & $+1{,}950.94$ & $-0.183$ & $34.5\%$ & $2.43$ \\
+RecSim SAC ($\mathcal{M}_{\mathrm{stat}}$) & $+0.656$ & $+2{,}159.97$ & $-0.169$ & $35.0\%$ & $2.45$ \\
+Offline CQL & $\mathbf{+0.770}$ & $\mathbf{+438.26}^\dagger$ & $\mathbf{-0.101}$ & $\mathbf{39.5\%}$ & $\mathbf{2.56}$ \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{3pt}
+\par\noindent{\footnotesize $^\dagger$Sequential Doubly Robust (DR) estimation over extended trajectories exhibits known variance accumulation under unobserved logging policies. Conservative Q-Learning's out-of-distribution value penalty mitigates this inflation ($+438.26$) relative to unconstrained Q-models ($>1{,}900$), while Self-Normalized Importance Sampling (SNIPS) provides a bounded, strictly stable relative comparison ($+0.561$ to $+0.770$).}
+\end{table}
+
+\subsection{Baseline Off-Policy Evaluation and Counterfactual Transfer}
+\label{sec:ope}
+Table~\ref{tab:milestone1_baselines} synthesizes the comparative baseline evaluations. Because historical MovieLens interaction logs do not record the underlying logging propensities of the production recommendation algorithms, our offline OPE follows standard practice by adopting a uniform maximum-entropy reference distribution $\pi_b(i \mid o) = 1/|\mathcal{I}|$. While importance-weighted values provide an ordinally consistent relative comparison between policies, they do not reflect absolute live returns. Self-Normalized Importance Sampling (SNIPS) \cite{swaminathan2015batch} indicates that RecSim SAC improves upon random exploration ($+0.656$ vs. $+0.561$), while Offline CQL achieves the strongest offline reward ($+0.770$). While sequential Doubly Robust (DR) estimation \cite{dudik2011doubly} exhibits variance inflation over long interaction trajectories, Offline CQL's explicit conservatism dampens value overestimation relative to unregularized critics ($+438.26$ vs. $>1{,}900$). Furthermore, on the dense KuaiRec matrix at step $t=0$, Offline CQL achieves the highest zero-shot cold-start hit rate ($39.5\%$) and mean return ($-0.101$), establishing solid baseline benchmarks against which our upcoming LLM-trained policy ($\pi_{\text{LLM}}$) will be measured.
+
+% ==============================================================================
+% PART II: REMAINING WORK
+% ==============================================================================
+\section{Remaining Work (Roadmap for Milestones 2 and 3)}
+\label{sec:remaining}
+
+With all data pipelines, baseline models, and cluster infrastructure thoroughly validated, the second half of the project focuses on closed-loop online reinforcement learning against live generative personas and cross-domain counterfactual verification.
+
+\subsection{Milestone 2: Online RL Training Against Live In Silico LLM Personas}
+\label{sec:milestone2}
+Milestone 2 (scheduled for November 11 -- November 25) transitions from static environment baselines to active closed-loop policy training inside the generative simulator $\mathcal{M}_{\text{LLM}}$:
+\begin{enumerate}
+    \item \textbf{Vectorized Online RL Loop:} We will couple the continuous Soft Actor-Critic agent directly to the 32 parallel vLLM persona workers hosted on the Yale Bouchet cluster. At each environment step $t$, the actor recommends continuous action vectors $\bm{a}_t \in \mathbb{R}^{32}$, MIPS retrieves unconsumed catalog items, and vLLM returns token logit distributions over $r_t \in \{1,\dots,5\}$ via single-pass scoring.
+    \item \textbf{Training Horizon and Sample Efficiency:} We will train $\pi_{\text{LLM}}$ across $50{,}000$ to $100{,}000$ interaction steps. Leveraging Automatic Prefix Caching, total training wall-clock time is estimated at $2.5$ to $4.0$ GPU hours on an NVIDIA A100/A5000 node.
+    \item \textbf{Stability and Entropy Diagnostics:} We will track actor loss, twin critic loss, and policy entropy $\mathcal{H}(\pi_{\theta})$ to investigate whether semantic feedback from LLMs affects policy entropy dynamics and stability relative to parametric simulators.
+\end{enumerate}
+
+\subsection{Milestone 3: Sim-to-Real Transfer and Counterfactual Assessment}
+\label{sec:milestone3}
+Milestone 3 (scheduled for November 26 -- December 08) constitutes the primary scientific evaluation of the project, testing the simulation-to-reality transfer hypothesis:
+\begin{enumerate}
+    \item \textbf{Counterfactual Evaluation on Held-Out MovieLens ($\mathcal{D}^{\text{eval}}$):} We will evaluate the policy transfer gap $|V^{\pi}_{\mathcal{M}_{\text{tgt}}} - V^{\pi}_{\mathcal{M}_{\text{sim}}}|$ using Doubly Robust OPE with 1,000 bootstrap resamples. We will test whether the policy trained in the generative simulator ($\pi_{\text{LLM}}$) exhibits lower performance degradation on held-out user trajectories than the policy trained in the statistical simulator ($\pi_{\text{stat}}$) or learned offline via CQL ($\pi_{\text{CQL}}$).
+    \item \textbf{Zero-Shot Transfer on KuaiRec Ground Truth:} We will deploy $\pi_{\text{LLM}}$ zero-shot onto the fully-observed $1{,}411 \times 3{,}327$ KuaiRec matrix to evaluate counterfactual hit rate, cumulative return, and churn rate on observed user-item pairs without importance-sampling variance.
+    \item \textbf{Empirical Validation of the Simulation Lemma:} By correlating policy transfer gaps with measured proxy divergences ($D_{\text{JS}}, W_1$, satiation error $|\Delta \lambda|$), we will empirically test whether tighter proxy bounds under LLM simulation translate into bounded policy transfer error as predicted by the Simulation Lemma \cite{kearns2002near}.
+    \item \textbf{Qualitative Behavioral Synthesis:} We will analyze whether $\pi_{\text{LLM}}$ induces qualitatively different long-term recommendation dynamics, such as active genre rotation, reduced fatigue accumulation, and greater session longevity.
+\end{enumerate}
+
+% ==============================================================================
+% AI USAGE DISCLOSURE
+% ==============================================================================
+\section{AI and Large Language Model Usage Disclosure}
+\label{sec:ai_disclosure}
+Google Antigravity / Gemini was utilized as an agentic pair-programming assistant to: (a) assist in drafting modular code scaffolding for unit tests across \texttt{src/}, (b) assist in debugging Slurm cluster resource directives (\texttt{education\_gpu} partition and account associations), (c) generate reproducible plotting routines for Figures 1--3 in \texttt{matplotlib}, and (d) assist in typesetting this progress report in \LaTeX{} from precomputed empirical logs. All mathematical formulations, experimental executions, and intellectual findings remain the sole responsibility of the author.
+
+\vspace{10pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}

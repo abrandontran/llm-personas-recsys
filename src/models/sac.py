@@ -160,6 +160,52 @@ class ReplayBuffer:
         self.ptr = (self.ptr + 1) % self.capacity
         self.size = min(self.size + 1, self.capacity)
 
+    def add_batch(
+        self,
+        obs: np.ndarray,
+        actions: np.ndarray,
+        rewards: np.ndarray,
+        next_obs: np.ndarray,
+        dones: np.ndarray,
+    ) -> None:
+        """Inserts a vectorized batch of K transitions into the circular buffer."""
+        batch_len = int(obs.shape[0])
+        if batch_len == 0:
+            return
+        if batch_len >= self.capacity:
+            # Keep only the newest capacity entries
+            obs = obs[-self.capacity :]
+            actions = actions[-self.capacity :]
+            rewards = rewards[-self.capacity :]
+            next_obs = next_obs[-self.capacity :]
+            dones = dones[-self.capacity :]
+            batch_len = self.capacity
+
+        end_ptr = self.ptr + batch_len
+        if end_ptr <= self.capacity:
+            self.obs_buf[self.ptr : end_ptr] = obs
+            self.act_buf[self.ptr : end_ptr] = actions
+            self.rew_buf[self.ptr : end_ptr, 0] = rewards
+            self.next_obs_buf[self.ptr : end_ptr] = next_obs
+            self.done_buf[self.ptr : end_ptr, 0] = dones.astype(np.float32)
+        else:
+            first_part = self.capacity - self.ptr
+            second_part = batch_len - first_part
+            self.obs_buf[self.ptr :] = obs[:first_part]
+            self.act_buf[self.ptr :] = actions[:first_part]
+            self.rew_buf[self.ptr :, 0] = rewards[:first_part]
+            self.next_obs_buf[self.ptr :] = next_obs[:first_part]
+            self.done_buf[self.ptr :, 0] = dones[:first_part].astype(np.float32)
+
+            self.obs_buf[:second_part] = obs[first_part:]
+            self.act_buf[:second_part] = actions[first_part:]
+            self.rew_buf[:second_part, 0] = rewards[first_part:]
+            self.next_obs_buf[:second_part] = next_obs[first_part:]
+            self.done_buf[:second_part, 0] = dones[first_part:].astype(np.float32)
+
+        self.ptr = end_ptr % self.capacity
+        self.size = min(self.size + batch_len, self.capacity)
+
     def sample(
         self,
         batch_size: int,
@@ -363,6 +409,7 @@ class SACAgent:
             "actor_loss": float(actor_loss.item()),
             "alpha_loss": float(alpha_loss.item()),
             "alpha": float(self.alpha),
+            "policy_entropy": float(-log_prob.detach().mean().item()),
         }
 
     def save(self, path: Union[str, Path]) -> None:

@@ -22,6 +22,7 @@ def compute_policy_propensities(
     tau_pi: float = 0.1,
     base_tau: float = 1.0,
     clip_weight: Optional[float] = 20.0,
+    item_popularities: Optional[np.ndarray] = None,
 ) -> Tuple[List[List[float]], List[List[float]]]:
     """Computes importance weights rho_{m, t} = pi_e(a_{m, t} | o_{m, t}) / pi_b(a_{m, t} | o_{m, t}).
 
@@ -34,13 +35,26 @@ def compute_policy_propensities(
         tau_pi: Evaluation policy Boltzmann temperature (default: 0.1).
         base_tau: Behavior policy temperature; if > 0 and uniform, pi_b = 1/N (default: 1.0).
         clip_weight: Optional upper bound on importance weights (default: 20.0).
+        item_popularities: Optional array of shape (N_items,) with item frequencies for empirical pi_b.
 
     Returns:
         tuple of (traj_rewards, traj_weights) where each is a list of lists of floats.
     """
     embs = np.asarray(item_embeddings, dtype=np.float32)
     num_items = embs.shape[0]
-    pi_b_val = 1.0 / float(max(1, num_items))
+
+    # Compute behavior policy propensities pi_b
+    if item_popularities is not None and len(item_popularities) == num_items:
+        pop = np.asarray(item_popularities, dtype=np.float64)
+        pop_sum = float(np.sum(pop))
+        if pop_sum > 0:
+            pi_b_vec = (pop / pop_sum).astype(np.float32)
+            # Smooth with small uniform floor to prevent division by zero
+            pi_b_vec = 0.9 * pi_b_vec + 0.1 * (1.0 / float(num_items))
+        else:
+            pi_b_vec = np.full(num_items, 1.0 / float(num_items), dtype=np.float32)
+    else:
+        pi_b_vec = np.full(num_items, 1.0 / float(max(1, num_items)), dtype=np.float32)
 
     traj_rewards: List[List[float]] = []
     traj_weights: List[List[float]] = []
@@ -82,7 +96,8 @@ def compute_policy_propensities(
             pi_e_val = float(exp_logits[target_idx] / max(1e-12, sum_exp))
 
             # Importance weight rho = pi_e / pi_b
-            rho = float(pi_e_val / max(1e-12, pi_b_val))
+            pi_b_target = float(pi_b_vec[target_idx])
+            rho = float(pi_e_val / max(1e-12, pi_b_target))
             if clip_weight is not None and clip_weight > 0.0:
                 rho = min(max(rho, 0.0), float(clip_weight))
 
@@ -217,6 +232,7 @@ def evaluate_doubly_robust(
     tau_pi: float = 0.1,
     gamma: float = 0.99,
     clip_weight: Optional[float] = 20.0,
+    normalize_per_step: bool = False,
 ) -> float:
     """Calculates Doubly Robust (DR) off-policy value estimate across trajectories.
 
@@ -234,6 +250,8 @@ def evaluate_doubly_robust(
         tau_pi: Boltzmann temperature hyperparameter (default: 0.1).
         gamma: Discount factor (default: 0.99).
         clip_weight: Upper bound for clipping importance weight rho (default: 20.0).
+        normalize_per_step: If True, normalizes by effective trajectory horizon sum_t gamma^t
+            to return average per-step DR value matching the scale of per-step rewards (default: False).
 
     Returns:
         float scalar Doubly Robust policy value estimate.
@@ -264,6 +282,7 @@ def evaluate_doubly_robust(
 
     for m_idx, trajectory in enumerate(eval_trajectories):
         traj_val = 0.0
+        effective_horizon = 0.0
         for t, trans in enumerate(trajectory):
             if isinstance(trans, dict):
                 obs = trans["obs"]
@@ -308,9 +327,14 @@ def evaluate_doubly_robust(
             residual = rew - q_logged_val
             step_dr = q_eval_val + rho * residual
 
-            traj_val += float(gamma**t) * step_dr
+            discount = float(gamma**t)
+            traj_val += discount * step_dr
+            effective_horizon += discount
 
-        total_dr_value += traj_val
+        if normalize_per_step and effective_horizon > 0.0:
+            total_dr_value += traj_val / effective_horizon
+        else:
+            total_dr_value += traj_val
 
     return float(total_dr_value / m_trajectories)
 

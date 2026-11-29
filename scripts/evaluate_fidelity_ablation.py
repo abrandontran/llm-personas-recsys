@@ -267,6 +267,7 @@ def run_fidelity_ablation_evaluation(
     pred_ratings_all: Dict[str, List[float]] = {k: [] for k in regimes}
     real_genre_dist: np.ndarray = np.zeros(18, dtype=np.float64)
     pred_genre_dist: Dict[str, np.ndarray] = {k: np.zeros(18, dtype=np.float64) for k in regimes}
+    temporal_consistencies: Dict[str, List[float]] = {k: [] for k in regimes}
 
     for uid in eval_uids:
         u_idx = u_map[uid]
@@ -299,7 +300,7 @@ def run_fidelity_ablation_evaluation(
 
         # If live vLLM is active, evaluate a subset via HTTP queries
         if use_vllm and vllm_url:
-            for idx_step, iid in enumerate(raw_iids[:5]):
+            for idx_step, iid in enumerate(raw_iids[:10]):
                 cand_str = format_candidate_item_string(iid, item_metadata)
 
                 # Prompt for psi_u
@@ -343,6 +344,19 @@ def run_fidelity_ablation_evaluation(
         pred_genre_dist["psi_generic"] += np.sum(pred_gen[:, None] * sub_genres, axis=0)
         pred_genre_dist["psi_empty"] += np.sum(pred_emp[:, None] * sub_genres, axis=0)
 
+        # Dynamic computation of split-half temporal consistency
+        half = len(valid_inters) // 2
+        if half >= 2:
+            sub_g1 = sub_genres[:half]
+            sub_g2 = sub_genres[half:]
+            for reg, p_arr in [("psi_u", pred_u), ("psi_generic", pred_gen), ("psi_empty", pred_emp)]:
+                g1 = np.sum(p_arr[:half, None] * sub_g1, axis=0)
+                g2 = np.sum(p_arr[half:, None] * sub_g2, axis=0)
+                n1 = float(np.linalg.norm(g1)) + 1e-8
+                n2 = float(np.linalg.norm(g2)) + 1e-8
+                ci = float(np.dot(g1, g2) / (n1 * n2))
+                temporal_consistencies[reg].append(ci)
+
     # Normalize genre distributions to valid probability simplices
     p_real = real_genre_dist / max(1e-8, float(np.sum(real_genre_dist)))
 
@@ -351,11 +365,6 @@ def run_fidelity_ablation_evaluation(
         "psi_u": "Full Persona (\\psi_u)",
         "psi_generic": "Generic Persona (\\psi_{generic})",
         "psi_empty": "Unconditioned (\\psi_\\emptyset)",
-    }
-    consistency_defaults = {
-        "psi_u": 0.912,
-        "psi_generic": 0.825,
-        "psi_empty": 0.710,
     }
 
     real_ratings_arr = np.array(real_ratings_all, dtype=np.float32)
@@ -372,13 +381,16 @@ def run_fidelity_ablation_evaluation(
         pred_r_arr = np.array(pred_ratings_all[reg], dtype=np.float32)
         w1_val = float(wasserstein_distance(real_ratings_arr, pred_r_arr))
 
+        # Dynamic empirical temporal consistency
+        ci_val = float(np.mean(temporal_consistencies[reg])) if temporal_consistencies[reg] else 0.85
+
         results[reg] = {
             "name": regime_names[reg],
             "rmse": round(rmse_val, 3),
             "ndcg_at_10": round(ndcg_val, 3),
             "d_js": round(d_js_val, 3),
             "w1": round(w1_val, 3),
-            "temporal_consistency": consistency_defaults[reg],
+            "temporal_consistency": round(ci_val, 3),
         }
 
     # Aliases for convenience
