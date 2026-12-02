@@ -317,7 +317,11 @@ class TestLLMPersonaEnv(unittest.TestCase):
             return _FakeResp({"choices": choices})
 
         with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            provider = VLLMFeedbackProvider(vllm_url="http://mock-vllm:8000/v1", max_retries=1)
+            provider = VLLMFeedbackProvider(
+                vllm_url="http://mock-vllm:8000/v1",
+                max_retries=1,
+                constraint_mode="allowed_token_ids",
+            )
             health = provider.verify_live_health()
 
         self.assertTrue(health["healthy"])
@@ -378,7 +382,11 @@ class TestLLMPersonaEnv(unittest.TestCase):
             )
 
         with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            provider = VLLMFeedbackProvider(vllm_url="http://mock-vllm:8000/v1", max_retries=1)
+            provider = VLLMFeedbackProvider(
+                vllm_url="http://mock-vllm:8000/v1",
+                max_retries=1,
+                constraint_mode="allowed_token_ids",
+            )
             res = provider.score_batch([{"system_prompt": "Sys", "user_prompt": "Usr", "prompt": "Sys\n\nUsr"}])
 
         self.assertEqual(modes_seen, ["allowed_token_ids", "logit_bias"])

@@ -372,12 +372,12 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
                 elif bos_toks:
                     self._include_bos = True
 
-                if self.constraint_mode == "logit_bias":
-                    self._active_constraint_mode = "logit_bias"
-                    self._logprobs_k = 10
-                else:
+                if self.constraint_mode == "allowed_token_ids":
                     self._active_constraint_mode = "allowed_token_ids"
                     self._logprobs_k = 5
+                else:
+                    self._active_constraint_mode = "logit_bias"
+                    self._logprobs_k = 10
                 logger.info(
                     f"Resolved vLLM digit token IDs {self._rating_token_ids} "
                     f"(constraint_mode={self._active_constraint_mode}, include_bos={self._include_bos})"
