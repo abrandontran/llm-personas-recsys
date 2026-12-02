@@ -1,0 +1,174 @@
+\documentclass{article}
+
+% Pass options to natbib before loading neurips_2026
+\PassOptionsToPackage{numbers, compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts, amsmath, amssymb, amsthm}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{bm}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{graphicx}
+
+% Micro-tuned list, equation, and float spacing
+\setlist{leftmargin=1.3em, topsep=1.5pt, itemsep=1.2pt, parsep=0.5pt}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{3.5pt plus 1pt minus 1pt}%
+  \setlength{\belowdisplayskip}{3.5pt plus 1pt minus 1pt}%
+  \setlength{\textfloatsep}{6.0pt plus 1pt minus 1pt}%
+  \setlength{\intextsep}{5.0pt plus 1pt minus 1pt}%
+}
+
+\title{Robust Reinforcement Learning for Recommender Systems via \textit{In Silico} LLM Personas: Milestone 2 Progress Report}
+
+\author{%
+  Brandon Tran \\
+  Department of Statistics and Data Science, Yale University \\
+  \texttt{brandon.tran@yale.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+In Milestone 1, we established our offline datasets, behavioral signatures, classical baselines, and vLLM serving infrastructure. In Milestone 2, we bridge the gap between static preparation and live generative interaction by coupling our continuous Soft Actor-Critic (SAC) agent directly to $32$ parallel \texttt{Meta-Llama-3-8B-Instruct} personas hosted on the Yale Bouchet HPC cluster. To make rapid local testing and cluster execution share a single codebase, we implement a unified Gymnasium environment (\texttt{LLMPersonaEnv}) with pluggable local CPU emulation and batched HTTP scoring backends, orchestrated by a vectorized $32$-worker runner (\texttt{VectorizedPersonaEnv}) that preserves vLLM Automatic Prefix Caching (APC). On Bouchet, our pipeline completed $64{,}000$ live interaction transitions across $18{,}433$ episodes in $936.9\text{ seconds}$ ($68.3\text{ steps/s}$, or $\sim 14.6\text{ ms}$ per transition). Analysis of the training trajectory reveals two important empirical findings. First, warm-starting from the Milestone 1 statistical simulator checkpoint introduced an initial critic value mismatch ($\text{critic loss} = 1{,}357.43$ at step $1{,}024$) and a collapsed initial entropy ($\mathcal{H} = -59.49$); over the $64\text{k}$ horizon, the twin critics smoothly recalibrated down to $1.70$, while automatic entropy tuning lifted $\alpha$ to $0.0265$ before settling precisely at the target entropy ($\mathcal{H} = -31.57$ vs. $\bar{\mathcal{H}} = -32.0$). Second, aggregate episode returns remained modest and statistically flat across training quartiles ($+0.607 \pm 0.061$ in Q1 to $+0.629 \pm 0.064$ in Q4), largely due to strict endogenous churn thresholds ($\tau_{\text{quit}} \in [3.35, 3.50]$) causing immediate step-1 abandonment on a subset of conservative personas. We conclude by outlining our Milestone 3 evaluation roadmap for counterfactual transfer on held-out MovieLens-1M and KuaiRec.
+\end{abstract}
+
+\section{Introduction and Milestone 2 Objectives}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/milestone2_fig1_training_curves.png}
+    \caption{\textbf{Milestone 2 Live Closed-Loop SAC Training Dynamics ($64{,}000$ vLLM Steps).} (Top Left) Cumulative episode return across $18{,}433$ completed episodes ($32$ parallel archetypes), showing steady positive rolling mean ($+0.611$ overall; final batch $+1.461$). (Top Right) Endogenous session longevity averaging $3.465$ steps under strict LLM churn boundaries. (Bottom Left) Smooth recalibration of twin critic loss from initial warm-start mismatch ($1{,}357.43$) down to $1.70$. (Bottom Right) Automatic entropy temperature $\alpha$ peaking at $0.0265$ near step $21\text{k}$ to drive exploration before policy entropy $\mathcal{H}(\pi_\theta)$ settles cleanly on target $\bar{\mathcal{H}} = -32.0$ ($-31.57$ at step $64\text{k}$).}
+    \label{fig:m2_curves}
+\end{figure}
+
+When we move from evaluating recommender agents in stylized statistical simulators to training them inside generative language models, two practical questions immediately arise. First, can an online Reinforcement Learning (RL) loop query an $8$-billion-parameter language model tens of thousands of times without suffering prohibitive latency bottlenecks? Second, how do the optimization dynamics of actor-critic learning behave when smooth linear reward surfaces are replaced by discrete, stochastic token logits emitted by \textit{in silico} personas?
+
+In Milestone 1, we argued that restructuring rating prediction into a single-token logprob extraction problem (\texttt{max\_tokens=1}) combined with Automatic Prefix Caching (APC) should make closed-loop RL computationally tractable. Milestone 2 tests this engineering claim directly and transitions our project into live policy optimization inside $\mathcal{M}_{\text{LLM}}$. Specifically, our goals for Milestone 2 were threefold: (1) design and verify a dual-backend vectorized environment supporting local CPU unit testing alongside remote vLLM inference; (2) execute a full $64{,}000$-step closed-loop SAC training run on the Yale Bouchet HPC cluster; and (3) diagnose the resulting learning curves, critic calibration, and churn behavior honestly before advancing to counterfactual evaluation.
+
+In accordance with our project schedule, Section~\ref{sec:m1_recap} briefly recaps the Milestone 1 foundations upon which this work builds. Section~\ref{sec:m2_done} details \textbf{what has been done in Milestone 2}, covering software architecture, local test verification, live Bouchet throughput, optimization dynamics, and churn diagnosis. Section~\ref{sec:m2_remaining} outlines \textbf{remaining work for Milestone 3}, and Section~\ref{sec:m2_ai} provides our AI usage disclosure.
+
+% ==============================================================================
+% MILESTONE 1 RECAP
+% ==============================================================================
+\section{Recap of Milestone 1 Foundations}
+\label{sec:m1_recap}
+Before turning to live online training, we briefly summarize the foundational infrastructure established in Milestone 1:
+\begin{itemize}
+    \item \textbf{Datasets and Latent Representations:} We curated MovieLens-1M ($N=4{,}297$ core users, $M=3{,}883$ items partitioned chronologically $60/40$ into $\mathcal{D}^{\text{init}}$ and $\mathcal{D}^{\text{eval}}$) alongside the fully-observed KuaiRec matrix ($1{,}411 \times 3{,}327$, $99.6\%$ density) \cite{gao2022kuairec}. Regularized rank-$32$ Truncated SVD on $\mathcal{D}^{\text{init}}$ yielded validation $\text{RMSE} = 1.0378$ and unit-normalized item embeddings $\bm{e}_i \in \mathbb{R}^{32}$.
+    \item \textbf{Behavioral Signatures and Archetypes:} Every user trajectory was mapped to a $21$-D signature $\bm{\phi}(u) = [\bm{\mu}_u, H_u, \lambda_u, \rho_u]^\top$ and clustered into $k=32$ balanced archetypes, each paired with an empirical quit threshold $\tau_{\text{quit}}(u) \in [1.0, 3.5]$ and a Llama-3 persona prompt $\psi_u$.
+    \item \textbf{POMDP Environment and Baselines:} We formalized sequential recommendation as a $202$-D observation, $32$-D Cosine MIPS action POMDP with endogenous churn, training both continuous SAC in RecSim ($\mathcal{M}_{\text{stat}}$, $50{,}000$ steps) and offline CQL ($20{,}000$ steps), while verifying single-pass vLLM logit scoring on Bouchet ($<15\text{ ms}$ latency) and a $3$-way prompt calibration benchmark.
+\end{itemize}
+
+% ==============================================================================
+% PART I: MILESTONE 2 WORK COMPLETED
+% ==============================================================================
+\section{Milestone 2: Closed-Loop Online RL Implementation and Findings}
+\label{sec:m2_done}
+
+\subsection{Dual-Backend Environment and Batched Vectorization Architecture}
+\label{sec:m2_arch}
+A common pitfall in distributed RL pipelines is maintaining separate codebases for local debugging and cluster training, which allows subtle interface mismatches to go undetected until scarce GPU hours are consumed. To prevent this divergence, we engineered a unified environment architecture in pure Python and PyTorch:
+\begin{itemize}
+    \item \textbf{Unified \texttt{LLMPersonaEnv} with Pluggable Providers:} Inheriting from our $202$-D observation, $32$-D Cosine MIPS base class \texttt{RecEnv} (\texttt{src/envs/base\_env.py}), \texttt{LLMPersonaEnv} separates state transition logic from scoring via a modular \texttt{BasePersonaFeedbackProvider} interface. Each step decomposes into \texttt{prepare\_step()} (MIPS item retrieval and prompt construction), \texttt{score\_batch()}, and \texttt{apply\_feedback()} (discrete rating sampling, endogenous churn checks, and composite reward calculation).
+    \item \textbf{APC-Aligned Prompt Structure:} To guarantee a $100\%$ KV-cache prefix hit rate in vLLM \cite{kwon2023efficient}, \texttt{build\_persona\_prompt()} places each archetype's static behavioral system prompt $\psi_u$ verbatim at the beginning of the prompt, appending recent interaction history and the candidate item record afterward.
+    \item \textbf{Batched $32$-Worker Runner (\texttt{VectorizedPersonaEnv}):} Rather than issuing $32$ fragmented HTTP calls per step, \texttt{VectorizedPersonaEnv} pins worker $k \in \{0, \dots, 31\}$ to archetype $k$, collects all $32$ prepared candidate prompts, and dispatches a \textit{single} batched HTTP POST request to \texttt{/v1/completions} (or a single vectorized NumPy pass in \texttt{backend='mock'}). Terminal observations are preserved in \texttt{info["final\_observation"]} upon auto-reset so replay buffer bootstrapping remains unbiased across episode boundaries.
+    \item \textbf{Local Unit and Integration Verification:} Prior to cluster deployment, we implemented $18$ targeted unit and integration tests across \texttt{tests/test\_llm\_persona\_env.py}, \texttt{tests/test\_vectorized\_runner.py}, \texttt{tests/test\_llm\_training\_loop.py}, and \texttt{tests/test\_sac\_model.py}, including a local HTTP stub server validating batched choice index reordering and retry logic. All $18$ tests passed locally ($36.50\text{s}$), alongside a $640$-step pre-flight verification script (\texttt{scripts/09\_verify\_m2\_readiness.py}).
+\end{itemize}
+
+\subsection{Yale Bouchet HPC Execution and Throughput Validation}
+\label{sec:m2_hpc}
+For live training, we deployed \texttt{Meta-Llama-3-8B-Instruct} \cite{dubey2024llama3} via vLLM on an \texttt{education\_gpu} node on the Yale Bouchet cluster (\texttt{slurm/01\_launch\_vllm.sh}, hostname recorded to \texttt{artifacts/vllm\_host.txt}) and launched our vectorized SAC training script (\texttt{slurm/03\_train\_llm\_sac.sh}) on a CPU worker node (\texttt{day} partition).
+
+The training job executed $64{,}000$ total environment interactions ($2{,}000$ batched steps across $32$ archetypes, with $1{,}024$ warmup steps, batch size $256$, and $8$ gradient updates per vectorized step) in **$936.9\text{ seconds}$ ($15.6\text{ minutes}$)**. This corresponds to an aggregate throughput of **$68.3\text{ steps/s}$** (reaching $69.8\text{ steps/s}$ in steady state), or roughly **$14.6\text{ ms}$ amortized per user interaction** including network roundtrips and PyTorch backpropagation. Compared to naive autoregressive decoding ($\sim 450\text{ ms}$ per query, which would require over $8\text{ hours}$ for $64{,}000$ sequential steps), our batched single-pass architecture achieved an order-of-magnitude speedup well within our cluster time budget.
+
+\subsection{Critic Recalibration and Entropy Recovery Dynamics}
+\label{sec:m2_dynamics}
+Following our configurable initialization design, the Milestone 2 SAC agent was warm-started from the converged Milestone 1 RecSim checkpoint (\texttt{artifacts/sac\_recsim\_baseline.pt}). Figure~\ref{fig:m2_curves} illustrates the resulting learning dynamics across the $64{,}000$-step run.
+
+Here is a timely place to pause and examine what happens when an RL agent transfers between two different simulators. Because \texttt{sac\_recsim\_baseline.pt} had previously converged inside the smooth statistical environment $\mathcal{M}_{\text{stat}}$, it entered $\mathcal{M}_{\text{LLM}}$ with optimistic Q-value predictions and a tightly collapsed, low-entropy policy ($\mathcal{H}(\pi_\theta) = -59.49$ at step $1{,}024$, dropping to $-70.80$ by step $1{,}440$, with $\alpha = 0.0068$). When exposed to the harsher, discrete feedback of live Llama-3 personas, those optimistic Q-estimates immediately generated a large temporal-difference error spike ($\text{critic loss} = 1{,}357.43$ at step $1{,}024$).
+
+Over the course of training, two clean self-correcting mechanisms emerged:
+\begin{enumerate}
+    \item \textbf{Smooth Twin-Critic Recalibration:} Without diverging or experiencing gradient explosion, the twin critics adapted to the generative reward scale, with critic loss falling smoothly by nearly three orders of magnitude from $1{,}357.43$ (step $1{,}024$) to $36.96$ (step $21{,}056$), $6.63$ (step $32{,}512$), and finally $1.70$ at step $64{,}000$.
+    \item \textbf{Dynamic Entropy Restoration:} Recognizing that $\mathcal{H}(\pi_\theta) < \bar{\mathcal{H}} = -32.0$, SAC's automatic temperature tuning increased $\alpha$ from $0.0068$ to a peak of $0.0265$ at step $21{,}056$. This lifted policy entropy out of its collapsed RecSim mode up to a peak of $-23.84$ at step $30{,}752$, driving broad re-exploration before annealing $\alpha$ cleanly down to $0.0039$ as policy entropy converged onto the target $-31.57$ at step $64{,}000$.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Milestone 2 Quartile Progression Across $18{,}433$ Live vLLM Episodes ($64{,}000$ Steps).} Values report mean $\pm 95\%$ confidence interval ($1.96 \times \text{SE}$). Aggregate returns and session lengths remain statistically stable across quartiles as the critic recalibrates and strict-threshold personas churn early.}
+\label{tab:m2_quartiles}
+\small
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Quartile} & \textbf{Step Range} & \textbf{Episodes} & \textbf{Mean Return} ($\pm 95\%$ CI) & \textbf{Mean Length} ($\pm 95\%$ CI) & \textbf{Mean Rating} & \textbf{Churn Rate} \\
+\midrule
+Q1 & $32\text{--}16{,}096$ & $4{,}608$ & $+0.607 \pm 0.061$ & $3.47 \pm 0.14$ & $2.879$ & $97.44\%$ \\
+Q2 & $16{,}096\text{--}32{,}064$ & $4{,}608$ & $+0.584 \pm 0.061$ & $3.45 \pm 0.13$ & $2.848$ & $97.81\%$ \\
+Q3 & $32{,}064\text{--}48{,}064$ & $4{,}608$ & $+0.622 \pm 0.062$ & $3.48 \pm 0.14$ & $2.902$ & $97.33\%$ \\
+Q4 & $48{,}064\text{--}64{,}000$ & $4{,}609$ & $+0.629 \pm 0.064$ & $3.47 \pm 0.14$ & $2.880$ & $97.20\%$ \\
+\midrule
+\textbf{Overall} & $32\text{--}64{,}000$ & $18{,}433$ & $+0.611 \pm 0.031$ & $3.46 \pm 0.07$ & $2.877$ & $97.44\%$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/milestone2_fig2_archetype_analysis.png}
+    \caption{\textbf{Milestone 2 Archetype Heterogeneity and Quartile Stability.} (Left) Mean episode return across all $32$ user archetypes plotted against empirical quit threshold $\tau_{\text{quit}}(u)$ (marker size proportional to session length; color indicates endogenous churn rate). Personas with $\tau_{\text{quit}} \in [3.35, 3.50]$ exhibit $100\%$ step-1 churn because Llama-3 expected ratings cluster near $2.95\text{--}3.00$, creating a strong negative correlation ($r = -0.50$). (Right) Quartile progression (Q1--Q4) showing overlapping $95\%$ confidence intervals around $+0.61$ return and $3.46$ steps.}
+    \label{fig:m2_archetypes}
+\end{figure}
+
+\subsection{Archetype Heterogeneity and Honest Diagnosis of Flat Return}
+\label{sec:m2_diagnosis}
+While critic loss and policy entropy converged cleanly, an honest inspection of Table~\ref{tab:m2_quartiles} shows that aggregate episode return did not exhibit dramatic upward growth over the $64{,}000$-step window. Across all $18{,}433$ completed episodes, mean cumulative return averaged $+0.611 \pm 0.031$ with an average session longevity of $3.46 \pm 0.07$ steps and an overall endogenous churn rate of $97.44\%$ (only $2.88\%$ of sessions reached the $20$-step truncation cap). Across quartiles, mean return dipped slightly in Q2 ($+0.584 \pm 0.061$) during peak entropy exploration before recovering in Q3 ($+0.622 \pm 0.062$) and Q4 ($+0.629 \pm 0.064$), with all four quartiles remaining within overlapping $95\%$ confidence intervals (Figure~\ref{fig:m2_archetypes}, right).
+
+To understand why aggregate returns plateaued near $+0.61$, we analyzed episode trajectories grouped by archetype (Figure~\ref{fig:m2_archetypes}, left). This revealed a sharp structural boundary driven by calibration mismatch between empirical quit thresholds and Llama-3 token calibration:
+\begin{itemize}
+    \item \textbf{Step-1 Churn Bottleneck on Strict Personas:} In Milestone 1, $\tau_{\text{quit}}(u)$ was set to each cluster's $15$th-percentile MovieLens rating, yielding thresholds as high as $3.35$--$3.50$ for critical viewers (e.g., Archetypes $6$, $8$, and $10$). However, under single-pass prompting, \texttt{Meta-Llama-3-8B-Instruct} centers unaligned rating expectations tightly around the neutral digit \texttt{"3"} ($\mathbb{E}[r_t] \approx 2.95\text{--}2.97$). Whenever $\mathbb{E}[r_t] < \tau_{\text{quit}}(u)$, our churn condition terminates the session immediately. Consequently, Archetypes $6$, $8$, and $10$ experienced $100\%$ step-1 churn across all $2{,}000$ episodes ($6{,}000$ of the $18{,}433$ episodes), anchoring aggregate session length downward ($r = -0.50$ between $\tau_{\text{quit}}$ and mean return; $r = -0.52$ with session length).
+    \item \textbf{Substantial Multi-Step Engagement on Moderate Personas:} Conversely, archetypes with $\tau_{\text{quit}} \le 3.0$ sustained substantial multi-turn sessions and higher cumulative returns, led by Archetype $27$ ($\tau_{\text{quit}} = 1.0$, mean return $+2.08$, mean length $8.76$ steps), Archetype $20$ ($\tau_{\text{quit}} = 3.0$, $+2.04$, $8.80$ steps), and Archetype $1$ ($\tau_{\text{quit}} = 3.0$, $+2.01$, $8.36$ steps).
+    \item \textbf{Warm-Start Adaptation Tax:} Because approximately $40{,}000$ of the $64{,}000$ steps were consumed recalibrating the optimistic RecSim critic and lifting policy entropy back up to $-32$, the agent only operated with a well-calibrated critic and restored exploration budget during the final $24{,}000$ steps (where the final batch snapshot rose to $+1.461$ return and $4.59$ steps).
+\end{itemize}
+
+These observations do not invalidate the trained policy $\pi_{\text{LLM}}$; rather, they expose a central scientific distinction between statistical simulators and foundation-model feedback. Whether training under these harsher, semantically grounded churn boundaries produces a policy that generalizes better to real held-out users than an over-optimistic RecSim policy is precisely the hypothesis Milestone 3 will test.
+
+% ==============================================================================
+% PART II: REMAINING WORK (MILESTONE 3)
+% ==============================================================================
+\section{Remaining Work (Roadmap for Milestone 3)}
+\label{sec:m2_remaining}
+
+With the trained generative policy checkpoint (\texttt{artifacts/sac\_llm\_persona.pt}) now persisted locally and verified, Milestone 3 focuses on comparative sim-to-real evaluation and targeted ablations:
+\begin{enumerate}
+    \item \textbf{Held-Out MovieLens-1M Counterfactual Evaluation ($\mathcal{D}^{\text{eval}}$):} Using Doubly Robust and Self-Normalized Importance Sampling (SNIPS) \cite{swaminathan2015batch, dudik2011doubly} with $B=1{,}000$ paired bootstrap resamples, we will compare the policy transfer gap and offline return of $\pi_{\text{LLM}}$ against our Milestone 1 baselines ($\pi_{\text{stat}}$ from RecSim SAC, $\pi_{\text{CQL}}$ from offline CQL, and random exploration).
+    \item \textbf{Zero-Shot Counterfactual Transfer on KuaiRec:} We will evaluate $\pi_{\text{LLM}}$, $\pi_{\text{stat}}$, and $\pi_{\text{CQL}}$ zero-shot on the fully-observed $1{,}411 \times 3{,}327$ KuaiRec matrix \cite{gao2022kuairec} across multi-step rollouts to measure hit rate ($\ge 3.0$), cumulative return, and churn without missing-data bias.
+    \item \textbf{Optional Milestone 2 Ablation (Cold-Start and Calibrated Thresholds):} Time permitting on Bouchet, we will evaluate whether a \texttt{--cold-start} run (avoiding the RecSim warm-start critic shock) or centering $\tau_{\text{quit}}(u)$ relative to Llama-3's neutral rating prior improves cumulative return within $\mathcal{M}_{\text{LLM}}$. We will also check sensitivity to real IMDb/TMDb synopses versus rule-based templates as noted in Milestone 1.
+    \item \textbf{Simulation Lemma Verification and Qualitative Synthesis:} We will correlate observed policy transfer gaps with simulator divergence metrics ($D_{\text{JS}}, W_1$, and satiation slope error $|\Delta\lambda|$) in light of the Simulation Lemma \cite{kearns2002near}, and examine whether $\pi_{\text{LLM}}$ exhibits distinct genre rotation and fatigue-mitigation behaviors relative to $\pi_{\text{stat}}$.
+\end{enumerate}
+
+% ==============================================================================
+% AI USAGE DISCLOSURE
+% ==============================================================================
+\section{AI and Large Language Model Usage Disclosure}
+\label{sec:m2_ai}
+Google Antigravity / Gemini was utilized as an agentic pair-programming assistant to: (a) assist in drafting modular code scaffolding for \texttt{LLMPersonaEnv}, \texttt{VectorizedPersonaEnv}, and unit tests across \texttt{tests/}, (b) assist in configuring Slurm cluster resource directives (\texttt{education\_gpu} and \texttt{day} partitions), (c) generate reproducible plotting routines for Figures 1--2 in \texttt{matplotlib}, and (d) assist in typesetting this progress report in \LaTeX{} from precomputed empirical logs. All mathematical formulations, experimental executions, and intellectual findings remain the sole responsibility of the author.
+
+\vspace{10pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
