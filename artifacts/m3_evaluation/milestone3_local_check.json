@@ -1,0 +1,709 @@
+{
+  "metadata": {
+    "backend": "mock",
+    "num_eval_trajs": 300,
+    "kuairec_max_steps": 20,
+    "n_rollouts_per_archetype": 2,
+    "bootstrap_resamples": 1000,
+    "duration_sec": 110.204
+  },
+  "movielens_ope": {
+    "uniform": {
+      "Random": {
+        "snips_global": 0.4881,
+        "snips_traj_boot": {
+          "mean": 0.5212901585871597,
+          "ci_low": 0.482657781129234,
+          "ci_high": 0.5616139219797187,
+          "se": 0.019431315874882723
+        },
+        "dr_normalized": 36.8955,
+        "dr_boot": {
+          "mean": 36.895530502035164,
+          "ci_low": 34.34979814245322,
+          "ci_high": 39.27368846017784,
+          "se": 1.2444322995728143
+        }
+      },
+      "Offline CQL": {
+        "snips_global": 0.6994,
+        "snips_traj_boot": {
+          "mean": 0.6387360930918723,
+          "ci_low": 0.6015968359550755,
+          "ci_high": 0.6740625939547293,
+          "se": 0.01822117837010913
+        },
+        "dr_normalized": 25.9145,
+        "dr_boot": {
+          "mean": 25.91451079228802,
+          "ci_low": 20.154785424388432,
+          "ci_high": 31.33982771360849,
+          "se": 2.963830741472866
+        }
+      },
+      "RecSim SAC": {
+        "snips_global": 0.5731,
+        "snips_traj_boot": {
+          "mean": 0.5677730672404713,
+          "ci_low": 0.5310805244604376,
+          "ci_high": 0.6038633814290029,
+          "se": 0.018014276900076676
+        },
+        "dr_normalized": 41.8355,
+        "dr_boot": {
+          "mean": 41.83553070251046,
+          "ci_low": 39.24892345625905,
+          "ci_high": 44.551712165790406,
+          "se": 1.3711880173535689
+        }
+      },
+      "LLM SAC": {
+        "snips_global": 0.5319,
+        "snips_traj_boot": {
+          "mean": 0.5432395236158997,
+          "ci_low": 0.5082739917921193,
+          "ci_high": 0.5775143572744516,
+          "se": 0.01801198450068772
+        },
+        "dr_normalized": 37.9642,
+        "dr_boot": {
+          "mean": 37.96416027258265,
+          "ci_low": 35.53650750553324,
+          "ci_high": 40.226838266644506,
+          "se": 1.1842276010538912
+        }
+      }
+    },
+    "empirical": {
+      "Random": {
+        "snips_global": 0.3873,
+        "snips_traj_boot": {
+          "mean": 0.4578593477711907,
+          "ci_low": 0.41804155989713104,
+          "ci_high": 0.4994823390917116,
+          "se": 0.021044990890574232
+        },
+        "dr_normalized": 43.6053,
+        "dr_boot": {
+          "mean": 43.605296985256224,
+          "ci_low": 40.93653509639823,
+          "ci_high": 46.16376433102906,
+          "se": 1.3209598068713813
+        }
+      },
+      "Offline CQL": {
+        "snips_global": 0.6089,
+        "snips_traj_boot": {
+          "mean": 0.5809061701086732,
+          "ci_low": 0.5415769967738169,
+          "ci_high": 0.6193303893024166,
+          "se": 0.019800842492962236
+        },
+        "dr_normalized": 38.37,
+        "dr_boot": {
+          "mean": 38.36998473998016,
+          "ci_low": 33.3103354529735,
+          "ci_high": 42.87140600856611,
+          "se": 2.4765892766054867
+        }
+      },
+      "RecSim SAC": {
+        "snips_global": 0.4726,
+        "snips_traj_boot": {
+          "mean": 0.5044334175843779,
+          "ci_low": 0.4634374205939747,
+          "ci_high": 0.5453862799172726,
+          "se": 0.02031033804432303
+        },
+        "dr_normalized": 50.6347,
+        "dr_boot": {
+          "mean": 50.63473026049523,
+          "ci_low": 48.1817996048074,
+          "ci_high": 52.9070204833512,
+          "se": 1.2361305416115858
+        }
+      },
+      "LLM SAC": {
+        "snips_global": 0.4201,
+        "snips_traj_boot": {
+          "mean": 0.4759661987977133,
+          "ci_low": 0.4368824817032665,
+          "ci_high": 0.5133955947283981,
+          "se": 0.019508697175063865
+        },
+        "dr_normalized": 47.4146,
+        "dr_boot": {
+          "mean": 47.41459541489702,
+          "ci_low": 45.0249977462247,
+          "ci_high": 49.52781282928572,
+          "se": 1.16021617547479
+        }
+      }
+    }
+  },
+  "movielens_ope_paired": {
+    "uniform": {
+      "LLM SAC vs Random": {
+        "snips": {
+          "mean": 0.5432395236158997,
+          "ci_low": 0.5082739917921193,
+          "ci_high": 0.5775143572744516,
+          "se": 0.01801198450068772,
+          "mean_b": 0.5212901585871597,
+          "diff": 0.02194936502874017,
+          "diff_ci_low": -0.00881591238415146,
+          "diff_ci_high": 0.05710157550353705,
+          "p_value": 0.19
+        },
+        "dr_normalized": {
+          "mean": 37.96416027258265,
+          "ci_low": 35.53650750553324,
+          "ci_high": 40.226838266644506,
+          "se": 1.1842276010538912,
+          "mean_b": 36.895530502035164,
+          "diff": 1.0686297705474834,
+          "diff_ci_low": -2.482352415151303,
+          "diff_ci_high": 4.372377883180118,
+          "p_value": 0.507
+        }
+      },
+      "LLM SAC vs Offline CQL": {
+        "snips": {
+          "mean": 0.5432395236158997,
+          "ci_low": 0.5082739917921193,
+          "ci_high": 0.5775143572744516,
+          "se": 0.01801198450068772,
+          "mean_b": 0.6387360930918723,
+          "diff": -0.09549656947597247,
+          "diff_ci_low": -0.12498968092354007,
+          "diff_ci_high": -0.06583361193528198,
+          "p_value": 0.0
+        },
+        "dr_normalized": {
+          "mean": 37.96416027258265,
+          "ci_low": 35.53650750553324,
+          "ci_high": 40.226838266644506,
+          "se": 1.1842276010538912,
+          "mean_b": 25.91451079228802,
+          "diff": 12.04964948029463,
+          "diff_ci_low": 5.80076116949517,
+          "diff_ci_high": 18.369650393629115,
+          "p_value": 0.0
+        }
+      },
+      "LLM SAC vs RecSim SAC": {
+        "snips": {
+          "mean": 0.5432395236158997,
+          "ci_low": 0.5082739917921193,
+          "ci_high": 0.5775143572744516,
+          "se": 0.01801198450068772,
+          "mean_b": 0.5677730672404713,
+          "diff": -0.02453354362457145,
+          "diff_ci_low": -0.05459085199427973,
+          "diff_ci_high": 0.006032450841546197,
+          "p_value": 0.114
+        },
+        "dr_normalized": {
+          "mean": 37.96416027258265,
+          "ci_low": 35.53650750553324,
+          "ci_high": 40.226838266644506,
+          "se": 1.1842276010538912,
+          "mean_b": 41.83553070251046,
+          "diff": -3.871370429927812,
+          "diff_ci_low": -7.654256625694534,
+          "diff_ci_high": -0.37359033631905303,
+          "p_value": 0.039
+        }
+      }
+    },
+    "empirical": {
+      "LLM SAC vs Random": {
+        "snips": {
+          "mean": 0.4759661987977133,
+          "ci_low": 0.4368824817032665,
+          "ci_high": 0.5133955947283981,
+          "se": 0.019508697175063865,
+          "mean_b": 0.4578593477711907,
+          "diff": 0.0181068510265225,
+          "diff_ci_low": -0.01673888125320515,
+          "diff_ci_high": 0.05460704914697604,
+          "p_value": 0.298
+        },
+        "dr_normalized": {
+          "mean": 47.41459541489702,
+          "ci_low": 45.0249977462247,
+          "ci_high": 49.52781282928572,
+          "se": 1.16021617547479,
+          "mean_b": 43.605296985256224,
+          "diff": 3.8092984296408,
+          "diff_ci_low": 0.8317742443188926,
+          "diff_ci_high": 6.759224362055558,
+          "p_value": 0.015
+        }
+      },
+      "LLM SAC vs Offline CQL": {
+        "snips": {
+          "mean": 0.4759661987977133,
+          "ci_low": 0.4368824817032665,
+          "ci_high": 0.5133955947283981,
+          "se": 0.019508697175063865,
+          "mean_b": 0.5809061701086732,
+          "diff": -0.10493997131095993,
+          "diff_ci_low": -0.13732096493195722,
+          "diff_ci_high": -0.07565140689937955,
+          "p_value": 0.0
+        },
+        "dr_normalized": {
+          "mean": 47.41459541489702,
+          "ci_low": 45.0249977462247,
+          "ci_high": 49.52781282928572,
+          "se": 1.16021617547479,
+          "mean_b": 38.36998473998016,
+          "diff": 9.044610674916866,
+          "diff_ci_low": 4.257267176231488,
+          "diff_ci_high": 14.18188683966938,
+          "p_value": 0.0
+        }
+      },
+      "LLM SAC vs RecSim SAC": {
+        "snips": {
+          "mean": 0.4759661987977133,
+          "ci_low": 0.4368824817032665,
+          "ci_high": 0.5133955947283981,
+          "se": 0.019508697175063865,
+          "mean_b": 0.5044334175843779,
+          "diff": -0.028467218786664673,
+          "diff_ci_low": -0.06189954326121694,
+          "diff_ci_high": 0.0044078083901367094,
+          "p_value": 0.093
+        },
+        "dr_normalized": {
+          "mean": 47.41459541489702,
+          "ci_low": 45.0249977462247,
+          "ci_high": 49.52781282928572,
+          "se": 1.16021617547479,
+          "mean_b": 50.63473026049523,
+          "diff": -3.2201348455982033,
+          "diff_ci_low": -6.126510344825112,
+          "diff_ci_high": -0.36425661355457195,
+          "p_value": 0.034
+        }
+      }
+    }
+  },
+  "kuairec": {
+    "Random": {
+      "step0": {
+        "mean_reward": -0.1377431751142403,
+        "mean_rating": 2.505699701084472,
+        "hit_rate": 0.37632884479092843,
+        "hit_rate_observed": 0.9992912827781715,
+        "num_users": 1411
+      },
+      "multistep": {
+        "mean_return": -0.2276,
+        "return_boot": {
+          "mean": -0.227636392238206,
+          "ci_low": -0.27279771613069326,
+          "ci_high": -0.17859234025954018,
+          "se": 0.02376840205702051
+        },
+        "mean_length": 2.6279,
+        "length_boot": {
+          "mean": 2.6279234585400424,
+          "ci_low": 2.5223068745570516,
+          "ci_high": 2.7420269312544296,
+          "se": 0.055011581193547265
+        },
+        "hit_rate": 0.2454,
+        "hit_rate_boot": {
+          "mean": 0.245445223333246,
+          "ci_low": 0.2326101311280262,
+          "ci_high": 0.2594705281921795,
+          "se": 0.006850393892530055
+        },
+        "mean_rating": 2.053,
+        "churn_rate": 1.0,
+        "num_users": 1411
+      }
+    },
+    "Offline CQL": {
+      "step0": {
+        "mean_reward": -0.14331238900069054,
+        "mean_rating": 2.4971446964776236,
+        "hit_rate": 0.37420269312544296,
+        "hit_rate_observed": 0.9992912827781715,
+        "num_users": 1411
+      },
+      "multistep": {
+        "mean_return": -0.2247,
+        "return_boot": {
+          "mean": -0.22471513290256578,
+          "ci_low": -0.27442980871227596,
+          "ci_high": -0.17321334878638822,
+          "se": 0.02567470789770339
+        },
+        "mean_length": 2.6683,
+        "length_boot": {
+          "mean": 2.6683203401842666,
+          "ci_low": 2.5541991495393335,
+          "ci_high": 2.783132530120482,
+          "se": 0.05741900626791603
+        },
+        "hit_rate": 0.2462,
+        "hit_rate_boot": {
+          "mean": 0.2461665313189055,
+          "ci_low": 0.23284852643419263,
+          "ci_high": 0.2595556391104761,
+          "se": 0.006972283679450278
+        },
+        "mean_rating": 2.0637,
+        "churn_rate": 0.9993,
+        "num_users": 1411
+      }
+    },
+    "RecSim SAC": {
+      "step0": {
+        "mean_reward": -0.14962905577781943,
+        "mean_rating": 2.478354132319071,
+        "hit_rate": 0.369950389794472,
+        "hit_rate_observed": 0.9957476966690291,
+        "num_users": 1411
+      },
+      "multistep": {
+        "mean_return": -0.2005,
+        "return_boot": {
+          "mean": -0.2005303553196659,
+          "ci_low": -0.25052054690013614,
+          "ci_high": -0.14802709917473844,
+          "se": 0.02625150470625126
+        },
+        "mean_length": 2.6492,
+        "length_boot": {
+          "mean": 2.6491849751948973,
+          "ci_low": 2.542859673990078,
+          "ci_high": 2.7640148830616584,
+          "se": 0.056970487425322305
+        },
+        "hit_rate": 0.2423,
+        "hit_rate_boot": {
+          "mean": 0.24234188388886765,
+          "ci_low": 0.22801675583944367,
+          "ci_high": 0.25632147541572436,
+          "se": 0.0073861397647609845
+        },
+        "mean_rating": 2.0527,
+        "churn_rate": 1.0,
+        "num_users": 1411
+      }
+    },
+    "LLM SAC": {
+      "step0": {
+        "mean_reward": -0.15787130268983685,
+        "mean_rating": 2.467886395356403,
+        "hit_rate": 0.3557760453579022,
+        "hit_rate_observed": 0.9936215450035436,
+        "num_users": 1411
+      },
+      "multistep": {
+        "mean_return": -0.1632,
+        "return_boot": {
+          "mean": -0.16315945406318302,
+          "ci_low": -0.21960431622706938,
+          "ci_high": -0.11083374481455474,
+          "se": 0.02814754522703798
+        },
+        "mean_length": 2.6903,
+        "length_boot": {
+          "mean": 2.6902905740609495,
+          "ci_low": 2.5783132530120483,
+          "ci_high": 2.809408221119773,
+          "se": 0.058678013547050316
+        },
+        "hit_rate": 0.2414,
+        "hit_rate_boot": {
+          "mean": 0.24139130233264555,
+          "ci_low": 0.22694881055042287,
+          "ci_high": 0.25488425452377284,
+          "se": 0.007291330143945008
+        },
+        "mean_rating": 2.0614,
+        "churn_rate": 1.0,
+        "num_users": 1411
+      }
+    }
+  },
+  "kuairec_paired": {
+    "LLM SAC vs Random": {
+      "mean_return": {
+        "mean": -0.16315945406318302,
+        "ci_low": -0.21960431622706938,
+        "ci_high": -0.11083374481455474,
+        "se": 0.02814754522703798,
+        "mean_b": -0.227636392238206,
+        "diff": 0.06447693817502298,
+        "diff_ci_low": -0.009920331048973902,
+        "diff_ci_high": 0.13555707167979253,
+        "p_value": 0.084
+      },
+      "hit_rate": {
+        "mean": 0.24139130233264555,
+        "ci_low": 0.22694881055042287,
+        "ci_high": 0.25488425452377284,
+        "se": 0.007291330143945008,
+        "mean_b": 0.245445223333246,
+        "diff": -0.004053921000600451,
+        "diff_ci_low": -0.02500406471039001,
+        "diff_ci_high": 0.014985583312802211,
+        "p_value": 0.692
+      },
+      "mean_length": {
+        "mean": 2.6902905740609495,
+        "ci_low": 2.5783132530120483,
+        "ci_high": 2.809408221119773,
+        "se": 0.058678013547050316,
+        "mean_b": 2.6279234585400424,
+        "diff": 0.06236711552090716,
+        "diff_ci_low": -0.10207299787384833,
+        "diff_ci_high": 0.22609851169383413,
+        "p_value": 0.438
+      }
+    },
+    "LLM SAC vs Offline CQL": {
+      "mean_return": {
+        "mean": -0.16315945406318302,
+        "ci_low": -0.21960431622706938,
+        "ci_high": -0.11083374481455474,
+        "se": 0.02814754522703798,
+        "mean_b": -0.22471513290256578,
+        "diff": 0.06155567883938276,
+        "diff_ci_low": -0.012859019414276878,
+        "diff_ci_high": 0.13425012422233165,
+        "p_value": 0.103
+      },
+      "hit_rate": {
+        "mean": 0.24139130233264555,
+        "ci_low": 0.22694881055042287,
+        "ci_high": 0.25488425452377284,
+        "se": 0.007291330143945008,
+        "mean_b": 0.2461665313189055,
+        "diff": -0.004775228986259961,
+        "diff_ci_low": -0.02467509716084465,
+        "diff_ci_high": 0.013582583950700007,
+        "p_value": 0.637
+      },
+      "mean_length": {
+        "mean": 2.6902905740609495,
+        "ci_low": 2.5783132530120483,
+        "ci_high": 2.809408221119773,
+        "se": 0.058678013547050316,
+        "mean_b": 2.6683203401842666,
+        "diff": 0.021970233876683204,
+        "diff_ci_low": -0.13042168674698795,
+        "diff_ci_high": 0.18146704464918495,
+        "p_value": 0.764
+      }
+    },
+    "LLM SAC vs RecSim SAC": {
+      "mean_return": {
+        "mean": -0.16315945406318302,
+        "ci_low": -0.21960431622706938,
+        "ci_high": -0.11083374481455474,
+        "se": 0.02814754522703798,
+        "mean_b": -0.2005303553196659,
+        "diff": 0.037370901256482875,
+        "diff_ci_low": -0.037810193119447846,
+        "diff_ci_high": 0.11178082052082307,
+        "p_value": 0.352
+      },
+      "hit_rate": {
+        "mean": 0.24139130233264555,
+        "ci_low": 0.22694881055042287,
+        "ci_high": 0.25488425452377284,
+        "se": 0.007291330143945008,
+        "mean_b": 0.24234188388886765,
+        "diff": -0.0009505815562221132,
+        "diff_ci_low": -0.020153108405065193,
+        "diff_ci_high": 0.018224993925581738,
+        "p_value": 0.938
+      },
+      "mean_length": {
+        "mean": 2.6902905740609495,
+        "ci_low": 2.5783132530120483,
+        "ci_high": 2.809408221119773,
+        "se": 0.058678013547050316,
+        "mean_b": 2.6491849751948973,
+        "diff": 0.041105598866052445,
+        "diff_ci_low": -0.11697377746279235,
+        "diff_ci_high": 0.20138199858256547,
+        "p_value": 0.633
+      }
+    }
+  },
+  "cross_simulator": {
+    "M_stat": {
+      "Random": {
+        "mean_return": 2.0836,
+        "return_boot": {
+          "mean": 2.0836048646634566,
+          "ci_low": 1.5450900813744088,
+          "ci_high": 2.683594539046884,
+          "se": 0.2905849990063892
+        },
+        "mean_length": 8.4844,
+        "mean_rating": 3.0317,
+        "churn_rate": 0.6875,
+        "mean_genre_entropy": 1.436,
+        "mean_unique_genres": 6.75,
+        "repeat_genre_rate": 0.1566
+      },
+      "Offline CQL": {
+        "mean_return": 6.734,
+        "return_boot": {
+          "mean": 6.7340122679202175,
+          "ci_low": 5.520418947743257,
+          "ci_high": 8.07421174725967,
+          "se": 0.6589539390878404
+        },
+        "mean_length": 14.3125,
+        "mean_rating": 3.4574,
+        "churn_rate": 0.4688,
+        "mean_genre_entropy": 1.6198,
+        "mean_unique_genres": 8.1719,
+        "repeat_genre_rate": 0.2512
+      },
+      "RecSim SAC": {
+        "mean_return": 3.0761,
+        "return_boot": {
+          "mean": 3.0761125932660214,
+          "ci_low": 2.285565414697241,
+          "ci_high": 3.9229356475960877,
+          "se": 0.41071930960546893
+        },
+        "mean_length": 9.5,
+        "mean_rating": 3.1805,
+        "churn_rate": 0.625,
+        "mean_genre_entropy": 1.2992,
+        "mean_unique_genres": 6.1719,
+        "repeat_genre_rate": 0.2206
+      },
+      "LLM SAC": {
+        "mean_return": 2.8719,
+        "return_boot": {
+          "mean": 2.87194539560215,
+          "ci_low": 2.0858227163223786,
+          "ci_high": 3.6808537962395595,
+          "se": 0.42264887940141865
+        },
+        "mean_length": 9.1562,
+        "mean_rating": 3.1623,
+        "churn_rate": 0.6406,
+        "mean_genre_entropy": 1.3241,
+        "mean_unique_genres": 5.9531,
+        "repeat_genre_rate": 0.2778
+      }
+    },
+    "M_LLM": {
+      "Random": {
+        "mean_return": 0.0117,
+        "return_boot": {
+          "mean": 0.01171875,
+          "ci_low": -0.0703125,
+          "ci_high": 0.09765625,
+          "se": 0.0420883389238176
+        },
+        "mean_length": 1.2969,
+        "mean_rating": 2.9062,
+        "churn_rate": 1.0,
+        "mean_genre_entropy": 0.6761,
+        "mean_unique_genres": 2.25,
+        "repeat_genre_rate": 0.2105
+      },
+      "Offline CQL": {
+        "mean_return": 5.4766,
+        "return_boot": {
+          "mean": 5.4765625,
+          "ci_low": 4.26904296875,
+          "ci_high": 6.73447265625,
+          "se": 0.6096026129811685
+        },
+        "mean_length": 10.3125,
+        "mean_rating": 3.6237,
+        "churn_rate": 0.625,
+        "mean_genre_entropy": 1.4412,
+        "mean_unique_genres": 6.4219,
+        "repeat_genre_rate": 0.2903
+      },
+      "RecSim SAC": {
+        "mean_return": 0.0703,
+        "return_boot": {
+          "mean": 0.0703125,
+          "ci_low": -0.027441406249999994,
+          "ci_high": 0.18359375,
+          "se": 0.053183578560971355
+        },
+        "mean_length": 1.375,
+        "mean_rating": 3.05,
+        "churn_rate": 1.0,
+        "mean_genre_entropy": 0.445,
+        "mean_unique_genres": 1.9062,
+        "repeat_genre_rate": 0.2083
+      },
+      "LLM SAC": {
+        "mean_return": -0.0312,
+        "return_boot": {
+          "mean": -0.03125,
+          "ci_low": -0.11337890625,
+          "ci_high": 0.0625,
+          "se": 0.04621534140964161
+        },
+        "mean_length": 1.2188,
+        "mean_rating": 2.925,
+        "churn_rate": 1.0,
+        "mean_genre_entropy": 0.4739,
+        "mean_unique_genres": 1.7656,
+        "repeat_genre_rate": 0.2143
+      }
+    }
+  },
+  "transfer_gaps": {
+    "Random": {
+      "gap_stat_to_llm_ep": 2.0719,
+      "gap_stat_to_llm_per_step": 0.2366,
+      "gap_stat_to_movielens_dr": 36.6499,
+      "gap_llm_to_movielens_dr": 36.8865,
+      "kuairec_multistep_return": -0.2276
+    },
+    "Offline CQL": {
+      "gap_stat_to_llm_ep": 1.2574,
+      "gap_stat_to_llm_per_step": 0.0606,
+      "gap_stat_to_movielens_dr": 25.444,
+      "gap_llm_to_movielens_dr": 25.3834,
+      "kuairec_multistep_return": -0.2247
+    },
+    "RecSim SAC": {
+      "gap_stat_to_llm_ep": 3.0058,
+      "gap_stat_to_llm_per_step": 0.2727,
+      "gap_stat_to_movielens_dr": 41.5117,
+      "gap_llm_to_movielens_dr": 41.7844,
+      "kuairec_multistep_return": -0.2005
+    },
+    "LLM SAC": {
+      "gap_stat_to_llm_ep": 2.9031,
+      "gap_stat_to_llm_per_step": 0.3393,
+      "gap_stat_to_movielens_dr": 37.6505,
+      "gap_llm_to_movielens_dr": 37.9898,
+      "kuairec_multistep_return": -0.1632
+    }
+  },
+  "simulator_divergences": {
+    "M_stat_vs_eval": {
+      "d_js_genre": 0.1437,
+      "w1_rating": 0.617
+    },
+    "M_LLM_vs_eval": {
+      "d_js_genre": 0.1501,
+      "w1_rating": 0.4135
+    }
+  }
+}

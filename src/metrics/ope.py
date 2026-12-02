@@ -339,6 +339,311 @@ def evaluate_doubly_robust(
     return float(total_dr_value / m_trajectories)
 
 
+def bootstrap_paired_metric(
+    values_a: Sequence[float],
+    values_b: Optional[Sequence[float]] = None,
+    num_resamples: int = 1000,
+    seed: int = 42,
+) -> Dict[str, float]:
+    """Computes mean, 95% CI, and optional paired two-sided bootstrap p-value.
+
+    Args:
+        values_a: Per-user or per-trajectory scalar metric values for policy/regime A.
+        values_b: Optional paired baseline values of identical length for policy/regime B.
+        num_resamples: Number of bootstrap resamples B (default: 1000).
+        seed: Random seed for reproducibility.
+
+    Returns:
+        Dict with 'mean', 'ci_low', 'ci_high', 'se', plus 'mean_b', 'diff',
+        'diff_ci_low', 'diff_ci_high', 'p_value' if values_b is provided.
+    """
+    arr_a = np.asarray(values_a, dtype=np.float64)
+    n = len(arr_a)
+    if n == 0:
+        out: Dict[str, float] = {"mean": 0.0, "ci_low": 0.0, "ci_high": 0.0, "se": 0.0}
+        if values_b is not None:
+            out.update({"mean_b": 0.0, "diff": 0.0, "diff_ci_low": 0.0, "diff_ci_high": 0.0, "p_value": 1.0})
+        return out
+
+    rng = np.random.default_rng(seed)
+    idx_mat = rng.integers(0, n, size=(int(max(1, num_resamples)), n))
+    boot_a = arr_a[idx_mat].mean(axis=1)
+
+    result: Dict[str, float] = {
+        "mean": float(np.mean(arr_a)),
+        "ci_low": float(np.percentile(boot_a, 2.5)),
+        "ci_high": float(np.percentile(boot_a, 97.5)),
+        "se": float(np.std(boot_a, ddof=1)) if len(boot_a) > 1 else 0.0,
+    }
+
+    if values_b is not None:
+        arr_b = np.asarray(values_b, dtype=np.float64)
+        if len(arr_b) != n:
+            raise ValueError(f"Paired bootstrap requires equal lengths, got {n} vs {len(arr_b)}")
+        diffs = arr_a - arr_b
+        observed_diff = float(np.mean(diffs))
+        boot_diffs = diffs[idx_mat].mean(axis=1)
+
+        # Two-sided paired permutation/centered bootstrap p-value under H0: E[diff] = 0
+        centered_boot = boot_diffs - observed_diff
+        p_val = float(np.mean(np.abs(centered_boot) >= abs(observed_diff))) if abs(observed_diff) > 0.0 else 1.0
+
+        result.update(
+            {
+                "mean_b": float(np.mean(arr_b)),
+                "diff": observed_diff,
+                "diff_ci_low": float(np.percentile(boot_diffs, 2.5)),
+                "diff_ci_high": float(np.percentile(boot_diffs, 97.5)),
+                "p_value": p_val,
+            }
+        )
+
+    return result
+
+
+@torch.no_grad()
+def evaluate_snips_per_trajectory(
+    eval_trajectories: Sequence[Sequence[Union[Dict[str, Any], Sequence[Any]]]],
+    eval_policy: Callable[[np.ndarray], np.ndarray],
+    item_embeddings: np.ndarray,
+    tau_pi: float = 0.1,
+    gamma: float = 0.99,
+    clip_weight: Optional[float] = 20.0,
+    item_popularities: Optional[np.ndarray] = None,
+) -> Tuple[float, np.ndarray]:
+    """Computes global SNIPS value alongside per-trajectory self-normalized returns for bootstrapping."""
+    if not eval_trajectories:
+        return 0.0, np.zeros(0, dtype=np.float64)
+
+    rewards_list, weights_list = compute_policy_propensities(
+        trajectories=eval_trajectories,
+        policy_fn=eval_policy,
+        item_embeddings=item_embeddings,
+        tau_pi=tau_pi,
+        clip_weight=clip_weight,
+        item_popularities=item_popularities,
+    )
+    global_snips = compute_snips_score(
+        trajectories_rewards=rewards_list,
+        importance_weights=weights_list,
+        gamma=gamma,
+        clip_weight=clip_weight,
+    )
+
+    per_traj = np.zeros(len(rewards_list), dtype=np.float64)
+    for m in range(len(rewards_list)):
+        num = 0.0
+        den = 0.0
+        for t, (r, w) in enumerate(zip(rewards_list[m], weights_list[m])):
+            disc_w = (gamma ** t) * float(w)
+            num += disc_w * float(r)
+            den += disc_w
+        per_traj[m] = (num / den) if den > 0.0 else 0.0
+
+    return float(global_snips), per_traj
+
+
+@torch.no_grad()
+def evaluate_doubly_robust_per_trajectory(
+    eval_trajectories: Sequence[Sequence[Union[Dict[str, Any], Sequence[Any]]]],
+    eval_policy_fn: Callable[[np.ndarray], np.ndarray],
+    q_model: Any,
+    item_embeddings: np.ndarray,
+    tau_pi: float = 0.1,
+    gamma: float = 0.99,
+    clip_weight: Optional[float] = 20.0,
+    normalize_per_step: bool = True,
+    item_popularities: Optional[np.ndarray] = None,
+) -> Tuple[float, np.ndarray]:
+    """Computes Doubly Robust (DR) estimate returning both global mean and per-trajectory array."""
+    m_trajectories = len(eval_trajectories)
+    if m_trajectories == 0:
+        return 0.0, np.zeros(0, dtype=np.float64)
+
+    _, computed_weights = compute_policy_propensities(
+        trajectories=eval_trajectories,
+        policy_fn=eval_policy_fn,
+        item_embeddings=item_embeddings,
+        tau_pi=tau_pi,
+        clip_weight=clip_weight,
+        item_popularities=item_popularities,
+    )
+
+    per_traj = np.zeros(m_trajectories, dtype=np.float64)
+    for m_idx, trajectory in enumerate(eval_trajectories):
+        traj_val = 0.0
+        eff_horizon = 0.0
+        for t, trans in enumerate(trajectory):
+            obs = trans["obs"] if isinstance(trans, dict) else trans[0]
+            act = trans["action"] if isinstance(trans, dict) else trans[1]
+            rew = float(trans["reward"] if isinstance(trans, dict) else trans[2])
+            rho = float(computed_weights[m_idx][t])
+            if clip_weight is not None and clip_weight > 0.0:
+                rho = min(max(rho, 0.0), float(clip_weight))
+
+            eval_act = eval_policy_fn(obs) if eval_policy_fn is not None else act
+            if hasattr(q_model, "get_q_values"):
+                q_eval = q_model.get_q_values(obs, eval_act)
+                q_logged = q_model.get_q_values(obs, act)
+            elif callable(q_model):
+                q_eval = q_model(obs, eval_act)
+                q_logged = q_model(obs, act)
+            else:
+                raise TypeError(f"Unsupported q_model type: {type(q_model)}")
+
+            q_eval_val = float(q_eval.item() if isinstance(q_eval, torch.Tensor) else q_eval)
+            q_logged_val = float(q_logged.item() if isinstance(q_logged, torch.Tensor) else q_logged)
+
+            disc = float(gamma ** t)
+            traj_val += disc * (q_eval_val + rho * (rew - q_logged_val))
+            eff_horizon += disc
+
+        if normalize_per_step and eff_horizon > 0.0:
+            per_traj[m_idx] = traj_val / eff_horizon
+        else:
+            per_traj[m_idx] = traj_val
+
+    return float(np.mean(per_traj)), per_traj
+
+
+@torch.no_grad()
+def evaluate_kuairec_multistep(
+    policy: Any,
+    kuairec_embs: np.ndarray,
+    kuairec_matrix: np.ndarray,
+    user_embs: Optional[np.ndarray] = None,
+    max_steps: int = 20,
+    tau_quit: float = 2.0,
+    rating_threshold: float = 3.0,
+    alpha_retention: float = 0.25,
+    max_users: Optional[int] = None,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Evaluates policy zero-shot across H-step sequential rollouts on KuaiRec.
+
+    Maintains a 202-D POMDP observation state with 5-step FIFO history, masks
+    already-recommended items via Cosine MIPS, looks up ground-truth ratings
+    from the dense KuaiRec matrix, and applies endogenous churn when
+    r_t < tau_quit or after 2 consecutive ratings <= 2.0.
+
+    Returns:
+        Dict with summary scalar metrics plus per-user arrays ('user_returns',
+        'user_lengths', 'user_hit_rates', 'user_mean_ratings', 'user_churned').
+    """
+    matrix = np.asarray(kuairec_matrix, dtype=np.float32)
+    embs = np.asarray(kuairec_embs, dtype=np.float32)
+    norms = np.linalg.norm(embs, axis=1, keepdims=True)
+    norms = np.where(norms == 0.0, 1.0, norms)
+    embs = (embs / norms).astype(np.float32)
+
+    num_users, num_items = matrix.shape
+    if user_embs is None:
+        proj = matrix @ embs
+        u_norms = np.linalg.norm(proj, axis=1, keepdims=True) + 1e-8
+        user_embs_arr = (proj / u_norms).astype(np.float32)
+    else:
+        user_embs_arr = np.asarray(user_embs, dtype=np.float32)
+
+    if max_users is not None and max_users < num_users:
+        rng = np.random.default_rng(seed)
+        eval_user_indices = rng.choice(num_users, size=int(max_users), replace=False)
+    else:
+        eval_user_indices = np.arange(num_users)
+
+    user_returns: List[float] = []
+    user_lengths: List[int] = []
+    user_hit_rates: List[float] = []
+    user_mean_ratings: List[float] = []
+    user_churned: List[float] = []
+
+    for u in eval_user_indices:
+        u_vec = user_embs_arr[int(u)]
+        consumed: set = set()
+        history: List[Tuple[np.ndarray, float]] = []
+        ep_ret = 0.0
+        ep_hits = 0
+        ep_ratings: List[float] = []
+        consecutive_low = 0
+        churned = False
+
+        for _ in range(int(max_steps)):
+            if len(consumed) >= num_items:
+                break
+
+            obs = np.zeros(202, dtype=np.float32)
+            obs[:32] = u_vec
+            for k in range(min(len(history), 5)):
+                e_k, r_k = history[k]
+                slot = 32 + k * 34
+                obs[slot : slot + 32] = e_k
+                obs[slot + 32] = float(r_k)
+                obs[slot + 33] = float((k + 1) / 5.0)
+
+            if hasattr(policy, "sample_action"):
+                act = policy.sample_action(obs, evaluate=True, return_log_prob=False)
+            elif hasattr(policy, "select_action"):
+                act = policy.select_action(obs, candidate_actions=embs)
+            elif callable(policy):
+                act = policy(obs)
+            else:
+                raise TypeError(f"Unsupported policy type: {type(policy)}")
+
+            if isinstance(act, torch.Tensor):
+                act = act.cpu().numpy()
+            act_arr = np.clip(np.nan_to_num(np.asarray(act, dtype=np.float32).reshape(-1), nan=0.0), -1.0, 1.0)
+            a_norm = act_arr / (float(np.linalg.norm(act_arr)) + 1e-8)
+
+            sims = embs @ a_norm
+            if consumed:
+                c_arr = np.fromiter(consumed, dtype=np.int64)
+                sims[c_arr] = -np.inf
+            chosen = int(np.argmax(sims))
+            consumed.add(chosen)
+
+            r_true = float(matrix[int(u), chosen])
+            ep_ratings.append(r_true)
+            if r_true >= rating_threshold:
+                ep_hits += 1
+
+            if r_true <= 2.0:
+                consecutive_low += 1
+            else:
+                consecutive_low = 0
+
+            c_t = 1 if (r_true >= tau_quit and consecutive_low < 2) else 0
+            rew = float(np.clip((r_true - 3.0) / 2.0 + alpha_retention * float(c_t), -1.0, 1.25))
+            ep_ret += rew
+
+            history.insert(0, (embs[chosen], r_true))
+            if len(history) > 5:
+                history.pop()
+
+            if c_t == 0:
+                churned = True
+                break
+
+        steps_taken = max(1, len(ep_ratings))
+        user_returns.append(ep_ret)
+        user_lengths.append(len(ep_ratings))
+        user_hit_rates.append(float(ep_hits / steps_taken))
+        user_mean_ratings.append(float(np.mean(ep_ratings)) if ep_ratings else 0.0)
+        user_churned.append(1.0 if churned else 0.0)
+
+    return {
+        "mean_return": float(np.mean(user_returns)),
+        "mean_length": float(np.mean(user_lengths)),
+        "hit_rate": float(np.mean(user_hit_rates)),
+        "mean_rating": float(np.mean(user_mean_ratings)),
+        "churn_rate": float(np.mean(user_churned)),
+        "num_users": int(len(eval_user_indices)),
+        "user_returns": user_returns,
+        "user_lengths": user_lengths,
+        "user_hit_rates": user_hit_rates,
+        "user_mean_ratings": user_mean_ratings,
+        "user_churned": user_churned,
+    }
+
+
 @torch.no_grad()
 def evaluate_kuairec_zeroshot(
     policy: Any,

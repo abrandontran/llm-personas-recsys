@@ -36,6 +36,8 @@ from scipy.stats import wasserstein_distance
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.data.archetypes import CANONICAL_GENRES, GENRE_TO_IDX
+from src.envs.llm_persona_env import VLLMFeedbackProvider, build_persona_prompt
+from src.metrics.ope import bootstrap_paired_metric
 
 logging.basicConfig(
     level=logging.INFO,
@@ -171,6 +173,51 @@ def format_candidate_item_string(
     return f"[Title: {title} | Year: {year} | Genres: {genres} | Synopsis: {synopsis}]"
 
 
+def _match_user_archetype(
+    u_vec: np.ndarray,
+    archetypes: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Finds the closest archetype to u_vec by cosine similarity."""
+    if not archetypes:
+        return {
+            "archetype_id": 0,
+            "system_prompt": (
+                "You are a movie viewer with specific personal tastes.\n"
+                "Rate recommended movies realistically on a 1.0 to 5.0 scale reflecting your taste."
+            ),
+        }
+    best_arch = archetypes[0]
+    best_sim = -np.inf
+    for arch in archetypes:
+        a_u = np.asarray(arch.get("u_emb", np.zeros(32)), dtype=np.float32)
+        denom = float(np.linalg.norm(a_u)) + 1e-8
+        sim = float(np.dot(u_vec, a_u / denom))
+        if sim > best_sim:
+            best_sim = sim
+            best_arch = arch
+    return best_arch
+
+
+def _score_prompts_batched(
+    provider: VLLMFeedbackProvider,
+    prompts: List[str],
+    batch_size: int = 64,
+) -> Optional[np.ndarray]:
+    """Scores a list of prompt strings in chunks via VLLMFeedbackProvider."""
+    if not prompts:
+        return np.zeros(0, dtype=np.float32)
+    results: List[float] = []
+    for start in range(0, len(prompts), max(1, batch_size)):
+        chunk = [{"prompt": p} for p in prompts[start : start + batch_size]]
+        try:
+            scored = provider.score_batch(chunk)
+            results.extend(float(x[2]) for x in scored)
+        except Exception as exc:
+            logger.warning(f"Batched vLLM scoring failed on chunk ({exc}).")
+            return None
+    return np.asarray(results, dtype=np.float32)
+
+
 def run_fidelity_ablation_evaluation(
     data_splits: Dict[str, Any],
     item_metadata: Dict[str, Any],
@@ -180,21 +227,15 @@ def run_fidelity_ablation_evaluation(
     num_eval_users: int = 100,
     seed: int = 42,
     vllm_url: Optional[str] = None,
-) -> Dict[str, Dict[str, float]]:
+    full_live: bool = False,
+    batch_size: int = 64,
+    num_bootstrap: int = 1000,
+    max_items_per_user: Optional[int] = None,
+) -> Dict[str, Any]:
     """Runs fidelity evaluation across the 3 personalization regimes.
 
-    Args:
-        data_splits: Dictionary from data_splits.pkl.
-        item_metadata: Item metadata mapping ID -> info.
-        archetypes: List of archetype dictionaries.
-        item_embeddings: Array of shape (N_items, 32).
-        user_embeddings: Array of shape (N_users, 32).
-        num_eval_users: Number of held-out users to evaluate.
-        seed: Random seed.
-        vllm_url: Optional URL of live vLLM inference server.
-
-    Returns:
-        Dictionary mapping regime names to metrics dictionaries.
+    Supports both fast local latent simulation and full batched live vLLM
+    inference with paired bootstrap hypothesis testing (B=1000).
     """
     rng = np.random.default_rng(seed)
     eval_interactions = data_splits.get("eval_interactions", {})
@@ -262,12 +303,25 @@ def run_fidelity_ablation_evaluation(
     # Accumulators for metrics across regimes
     regimes = ["psi_u", "psi_generic", "psi_empty"]
     errors: Dict[str, List[float]] = {k: [] for k in regimes}
+    rmse_per_user: Dict[str, List[float]] = {k: [] for k in regimes}
     ndcgs: Dict[str, List[float]] = {k: [] for k in regimes}
     real_ratings_all: List[float] = []
     pred_ratings_all: Dict[str, List[float]] = {k: [] for k in regimes}
     real_genre_dist: np.ndarray = np.zeros(18, dtype=np.float64)
     pred_genre_dist: Dict[str, np.ndarray] = {k: np.zeros(18, dtype=np.float64) for k in regimes}
     temporal_consistencies: Dict[str, List[float]] = {k: [] for k in regimes}
+    live_query_count = 0
+
+    vllm_provider: Optional[VLLMFeedbackProvider] = None
+    if use_vllm and vllm_url:
+        vllm_provider = VLLMFeedbackProvider(
+            vllm_url=vllm_url,
+            model_name=vllm_model,
+            temperature=1.0,
+            timeout=30.0,
+            max_retries=3,
+            fallback_to_mock=False,
+        )
 
     for uid in eval_uids:
         u_idx = u_map[uid]
@@ -277,6 +331,8 @@ def run_fidelity_ablation_evaluation(
 
         inters = eval_interactions.get(uid, [])
         valid_inters = [(i_map[x[0]], float(x[1]), x[0]) for x in inters if x[0] in i_map]
+        if max_items_per_user is not None and max_items_per_user > 0:
+            valid_inters = valid_inters[:max_items_per_user]
         if len(valid_inters) < 5:
             continue
 
@@ -286,45 +342,59 @@ def run_fidelity_ablation_evaluation(
 
         cand_embs = item_embeddings[item_indices]
 
-        # 1. Regime psi_u: Full Persona taste conditioning
+        # Local latent fallbacks (overwritten with live vLLM logits when connected)
         sims_u = np.dot(cand_embs, u_vec)
         pred_u = np.clip(3.0 + 2.0 * sims_u + rng.normal(0, 0.15, size=len(sims_u)), 1.0, 5.0)
 
-        # 2. Regime psi_generic: Neutral average viewer
         sims_gen = np.dot(cand_embs, mean_u_vec)
         pred_gen = np.clip(3.0 + 1.2 * sims_gen + rng.normal(0, 0.40, size=len(sims_gen)), 1.0, 5.0)
 
-        # 3. Regime psi_empty: Unconditioned popularity prior
         sims_pop = norm_log_pop[item_indices]
         pred_emp = np.clip(3.0 + 0.8 * sims_pop + rng.normal(0, 0.65, size=len(sims_pop)), 1.0, 5.0)
 
-        # If live vLLM is active, evaluate a subset via HTTP queries
-        if use_vllm and vllm_url:
-            for idx_step, iid in enumerate(raw_iids[:10]):
+        if vllm_provider is not None:
+            matched_arch = _match_user_archetype(u_vec, archetypes)
+            train_hist_raw = train_interactions.get(uid, [])[-5:]
+            hist_items = []
+            for h_item in reversed(train_hist_raw):
+                h_iid = h_item[0]
+                h_r = int(round(float(h_item[1])))
+                meta_h = item_metadata.get(str(h_iid)) or item_metadata.get(h_iid) or {}
+                hist_items.append((meta_h.get("title", f"Movie #{h_iid}"), h_r))
+
+            target_iids = raw_iids if full_live else raw_iids[:10]
+            prompts_u: List[str] = []
+            prompts_gen: List[str] = []
+            prompts_emp: List[str] = []
+            for iid in target_iids:
                 cand_str = format_candidate_item_string(iid, item_metadata)
+                prompts_u.append(build_persona_prompt(matched_arch, cand_str, history_items=hist_items))
+                prompts_gen.append(
+                    "You are an average movie viewer with typical tastes.\n\n"
+                    f"Candidate Recommendation: {cand_str}\n"
+                    "Rate this movie (1, 2, 3, 4, or 5). Respond with a single integer digit only:"
+                )
+                prompts_emp.append(
+                    f"Candidate Recommendation: {cand_str}\n"
+                    "Rate this movie (1, 2, 3, 4, or 5). Respond with a single integer digit only:"
+                )
 
-                # Prompt for psi_u
-                prompt_u = f"You are a movie fan who loves films matching user profile #{uid}.\nMovie: {cand_str}\nRating (1-5):"
-                r_live_u = query_vllm_rating(vllm_url, prompt_u, vllm_model)
-                if r_live_u is not None:
-                    pred_u[idx_step] = r_live_u
+            scores_u = _score_prompts_batched(vllm_provider, prompts_u, batch_size=batch_size)
+            scores_gen = _score_prompts_batched(vllm_provider, prompts_gen, batch_size=batch_size)
+            scores_emp = _score_prompts_batched(vllm_provider, prompts_emp, batch_size=batch_size)
 
-                # Prompt for psi_generic
-                prompt_gen = f"You are an average movie viewer with typical tastes.\nMovie: {cand_str}\nRating (1-5):"
-                r_live_gen = query_vllm_rating(vllm_url, prompt_gen, vllm_model)
-                if r_live_gen is not None:
-                    pred_gen[idx_step] = r_live_gen
+            if scores_u is not None and scores_gen is not None and scores_emp is not None:
+                n_live = len(target_iids)
+                pred_u[:n_live] = scores_u
+                pred_gen[:n_live] = scores_gen
+                pred_emp[:n_live] = scores_emp
+                live_query_count += 3 * n_live
 
-                # Prompt for psi_empty
-                prompt_emp = f"Movie: {cand_str}\nRating (1-5):"
-                r_live_emp = query_vllm_rating(vllm_url, prompt_emp, vllm_model)
-                if r_live_emp is not None:
-                    pred_emp[idx_step] = r_live_emp
-
-        # Record errors
-        errors["psi_u"].extend((pred_u - true_r) ** 2)
-        errors["psi_generic"].extend((pred_gen - true_r) ** 2)
-        errors["psi_empty"].extend((pred_emp - true_r) ** 2)
+        # Record global squared errors and per-user RMSE
+        for reg, p_arr in [("psi_u", pred_u), ("psi_generic", pred_gen), ("psi_empty", pred_emp)]:
+            sq_err = (p_arr - true_r) ** 2
+            errors[reg].extend(sq_err)
+            rmse_per_user[reg].append(float(np.sqrt(np.mean(sq_err))))
 
         # Record NDCG@10
         ndcgs["psi_u"].append(compute_ndcg_at_k(true_r, pred_u, k=10))
@@ -360,7 +430,7 @@ def run_fidelity_ablation_evaluation(
     # Normalize genre distributions to valid probability simplices
     p_real = real_genre_dist / max(1e-8, float(np.sum(real_genre_dist)))
 
-    results: Dict[str, Dict[str, float]] = {}
+    results: Dict[str, Any] = {}
     regime_names = {
         "psi_u": "Full Persona (\\psi_u)",
         "psi_generic": "Generic Persona (\\psi_{generic})",
@@ -370,28 +440,60 @@ def run_fidelity_ablation_evaluation(
     real_ratings_arr = np.array(real_ratings_all, dtype=np.float32)
 
     for reg in regimes:
-        rmse_val = float(np.sqrt(np.mean(errors[reg])))
-        ndcg_val = float(np.mean(ndcgs[reg]))
+        rmse_val = float(np.sqrt(np.mean(errors[reg]))) if errors[reg] else 0.0
+        ndcg_val = float(np.mean(ndcgs[reg])) if ndcgs[reg] else 0.0
 
-        # Jensen-Shannon Divergence on genre distribution
         p_pred = pred_genre_dist[reg] / max(1e-8, float(np.sum(pred_genre_dist[reg])))
         d_js_val = float(jensenshannon(p_real, p_pred, base=2.0))
 
-        # 1-Wasserstein distance on ratings
         pred_r_arr = np.array(pred_ratings_all[reg], dtype=np.float32)
-        w1_val = float(wasserstein_distance(real_ratings_arr, pred_r_arr))
+        w1_val = float(wasserstein_distance(real_ratings_arr, pred_r_arr)) if len(real_ratings_arr) > 0 else 0.0
 
-        # Dynamic empirical temporal consistency
         ci_val = float(np.mean(temporal_consistencies[reg])) if temporal_consistencies[reg] else 0.85
+
+        boot_rmse = bootstrap_paired_metric(rmse_per_user[reg], num_resamples=num_bootstrap, seed=seed)
+        boot_ndcg = bootstrap_paired_metric(ndcgs[reg], num_resamples=num_bootstrap, seed=seed)
+        boot_ci = bootstrap_paired_metric(temporal_consistencies[reg], num_resamples=num_bootstrap, seed=seed)
 
         results[reg] = {
             "name": regime_names[reg],
             "rmse": round(rmse_val, 3),
+            "user_mean_rmse": round(boot_rmse["mean"], 4),
+            "user_rmse_ci": [round(boot_rmse["ci_low"], 4), round(boot_rmse["ci_high"], 4)],
             "ndcg_at_10": round(ndcg_val, 3),
+            "ndcg_ci": [round(boot_ndcg["ci_low"], 4), round(boot_ndcg["ci_high"], 4)],
             "d_js": round(d_js_val, 3),
             "w1": round(w1_val, 3),
             "temporal_consistency": round(ci_val, 3),
+            "ci_bootstrap": [round(boot_ci["ci_low"], 4), round(boot_ci["ci_high"], 4)],
         }
+
+    # Pairwise paired bootstrap hypothesis tests (B=num_bootstrap)
+    pairwise_bootstrap: Dict[str, Any] = {}
+    for baseline_reg in ["psi_generic", "psi_empty"]:
+        pairwise_bootstrap[f"psi_u_vs_{baseline_reg}"] = {
+            "user_rmse": bootstrap_paired_metric(
+                rmse_per_user["psi_u"], rmse_per_user[baseline_reg], num_resamples=num_bootstrap, seed=seed
+            ),
+            "ndcg_at_10": bootstrap_paired_metric(
+                ndcgs["psi_u"], ndcgs[baseline_reg], num_resamples=num_bootstrap, seed=seed
+            ),
+            "temporal_consistency": bootstrap_paired_metric(
+                temporal_consistencies["psi_u"],
+                temporal_consistencies[baseline_reg],
+                num_resamples=num_bootstrap,
+                seed=seed,
+            ),
+        }
+
+    results["pairwise_bootstrap"] = pairwise_bootstrap
+    results["metadata"] = {
+        "num_eval_users": int(len(ndcgs["psi_u"])),
+        "live_vllm_used": bool(use_vllm),
+        "full_live": bool(full_live and use_vllm),
+        "live_vllm_queries": int(live_query_count),
+        "bootstrap_resamples": int(num_bootstrap),
+    }
 
     # Aliases for convenience
     results["full_persona"] = results["psi_u"]
@@ -435,10 +537,42 @@ def main() -> None:
         default=42,
         help="Random seed (default: 42)",
     )
+    parser.add_argument(
+        "--full-live",
+        action="store_true",
+        help="Score all evaluation items per user via batched vLLM HTTP calls instead of [:10] subset",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=64,
+        help="Batch size for batched vLLM /v1/completions scoring (default: 64)",
+    )
+    parser.add_argument(
+        "--bootstrap",
+        type=int,
+        default=1000,
+        help="Number of paired bootstrap resamples B (default: 1000)",
+    )
+    parser.add_argument(
+        "--max-items-per-user",
+        type=int,
+        default=None,
+        help="Optional cap on eval items per user (default: None = all held-out items)",
+    )
 
     args = parser.parse_args()
     artifacts_dir = Path(args.artifacts_dir)
     output_file = Path(args.output_file)
+
+    vllm_url = args.vllm_url
+    if vllm_url == "auto":
+        host_file = artifacts_dir / "vllm_host.txt"
+        if host_file.exists():
+            host = host_file.read_text(encoding="utf-8").strip()
+            vllm_url = f"http://{host}:8000/v1" if host else "http://127.0.0.1:8000/v1"
+        else:
+            vllm_url = "http://127.0.0.1:8000/v1"
 
     logger.info("=== Starting Persona Fidelity Ablation Evaluation ===")
     t0 = time.time()
@@ -471,7 +605,11 @@ def main() -> None:
         user_embeddings=user_embeddings,
         num_eval_users=args.num_users,
         seed=args.seed,
-        vllm_url=args.vllm_url,
+        vllm_url=vllm_url,
+        full_live=args.full_live,
+        batch_size=args.batch_size,
+        num_bootstrap=args.bootstrap,
+        max_items_per_user=args.max_items_per_user,
     )
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
