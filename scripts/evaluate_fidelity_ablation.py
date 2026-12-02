@@ -36,7 +36,13 @@ from scipy.stats import wasserstein_distance
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.data.archetypes import CANONICAL_GENRES, GENRE_TO_IDX
-from src.envs.llm_persona_env import VLLMFeedbackProvider, build_persona_prompt
+from src.envs.llm_persona_env import (
+    RATING_INSTRUCTION,
+    VLLMFeedbackProvider,
+    build_persona_messages,
+    build_persona_prompt,
+    extract_logprobs_with_diagnostics,
+)
 from src.metrics.ope import bootstrap_paired_metric
 
 logging.basicConfig(
@@ -141,20 +147,11 @@ def query_vllm_rating(
         with urllib.request.urlopen(req, timeout=timeout) as response:
             res = json.loads(response.read().decode("utf-8"))
             choice = res["choices"][0]
-            top_logprobs = choice.get("logprobs", {}).get("top_logprobs", [{}])[0]
-
-            # Extract logprobs for tokens "1" through "5"
-            logprobs = []
-            for tok in ["1", "2", "3", "4", "5"]:
-                lp = top_logprobs.get(tok, top_logprobs.get(f" {tok}", -20.0))
-                logprobs.append(float(lp))
-
-            # Temperature-scaled softmax in float64
-            arr = np.array(logprobs, dtype=np.float64)
-            arr = np.exp(arr - np.max(arr))
-            probs = arr / np.sum(arr)
-            expected_rating = float(np.sum(np.array([1, 2, 3, 4, 5]) * probs))
-            return float(np.clip(expected_rating, 1.0, 5.0))
+            logits, probs, expected_rating, found_cnt = extract_logprobs_with_diagnostics(choice, temperature=1.0)
+            if found_cnt == 0:
+                logger.debug("vLLM response contained zero rating digits in top_logprobs.")
+                return None
+            return expected_rating
     except Exception as e:
         logger.debug(f"vLLM query failed: {e}")
         return None
@@ -200,15 +197,18 @@ def _match_user_archetype(
 
 def _score_prompts_batched(
     provider: VLLMFeedbackProvider,
-    prompts: List[str],
+    prompts: List[Any],
     batch_size: int = 64,
 ) -> Optional[np.ndarray]:
-    """Scores a list of prompt strings in chunks via VLLMFeedbackProvider."""
+    """Scores a list of prompt strings or message dicts in chunks via VLLMFeedbackProvider."""
     if not prompts:
         return np.zeros(0, dtype=np.float32)
     results: List[float] = []
     for start in range(0, len(prompts), max(1, batch_size)):
-        chunk = [{"prompt": p} for p in prompts[start : start + batch_size]]
+        chunk = [
+            p if isinstance(p, dict) else {"prompt": p}
+            for p in prompts[start : start + batch_size]
+        ]
         try:
             scored = provider.score_batch(chunk)
             results.extend(float(x[2]) for x in scored)
@@ -278,27 +278,29 @@ def run_fidelity_ablation_evaluation(
     norm_m = float(np.linalg.norm(mean_u_vec)) + 1e-8
     mean_u_vec = (mean_u_vec / norm_m).astype(np.float32)
 
-    # Check vLLM server connectivity if provided
+    # Check vLLM server connectivity and verify non-degenerate digit logprobs
     use_vllm = False
     vllm_model = "meta-llama/Meta-Llama-3-8B-Instruct"
+    vllm_provider: Optional[VLLMFeedbackProvider] = None
+    vllm_health: Optional[Dict[str, Any]] = None
     if vllm_url:
         logger.info(f"Probing live vLLM server at {vllm_url}...")
         try:
-            vllm_model = get_vllm_model_name(vllm_url)
-            # Test query
-            test_res = query_vllm_rating(
+            probe_provider = VLLMFeedbackProvider(
                 vllm_url=vllm_url,
-                prompt="Rate movie: [Title: Inception | Year: 2010 | Genres: Sci-Fi]\nRating (1-5):",
-                model_name=vllm_model,
-                timeout=2.0,
+                model_name=None,
+                temperature=1.0,
+                timeout=30.0,
+                max_retries=3,
+                fallback_to_mock=False,
             )
-            if test_res is not None:
-                use_vllm = True
-                logger.info(f"[CONNECTED] Live vLLM server verified with model '{vllm_model}'.")
-            else:
-                logger.warning("[WARNING] vLLM responded without valid rating logprobs. Falling back to local simulation.")
+            vllm_health = probe_provider.verify_live_health()
+            vllm_model = str(vllm_health.get("model_name") or vllm_model)
+            vllm_provider = probe_provider
+            use_vllm = True
+            logger.info(f"[CONNECTED] Live vLLM server verified with model '{vllm_model}'.")
         except Exception as e:
-            logger.warning(f"[WARNING] Could not connect to vLLM server at {vllm_url} ({e}). Falling back to local simulation.")
+            logger.warning(f"[WARNING] Live vLLM probe failed at {vllm_url} ({e}). Falling back to local simulation.")
 
     # Accumulators for metrics across regimes
     regimes = ["psi_u", "psi_generic", "psi_empty"]
@@ -311,17 +313,6 @@ def run_fidelity_ablation_evaluation(
     pred_genre_dist: Dict[str, np.ndarray] = {k: np.zeros(18, dtype=np.float64) for k in regimes}
     temporal_consistencies: Dict[str, List[float]] = {k: [] for k in regimes}
     live_query_count = 0
-
-    vllm_provider: Optional[VLLMFeedbackProvider] = None
-    if use_vllm and vllm_url:
-        vllm_provider = VLLMFeedbackProvider(
-            vllm_url=vllm_url,
-            model_name=vllm_model,
-            temperature=1.0,
-            timeout=30.0,
-            max_retries=3,
-            fallback_to_mock=False,
-        )
 
     for uid in eval_uids:
         u_idx = u_map[uid]
@@ -363,21 +354,23 @@ def run_fidelity_ablation_evaluation(
                 hist_items.append((meta_h.get("title", f"Movie #{h_iid}"), h_r))
 
             target_iids = raw_iids if full_live else raw_iids[:10]
-            prompts_u: List[str] = []
-            prompts_gen: List[str] = []
-            prompts_emp: List[str] = []
+            prompts_u: List[Dict[str, Any]] = []
+            prompts_gen: List[Dict[str, Any]] = []
+            prompts_emp: List[Dict[str, Any]] = []
+            sys_gen = (
+                "You are an average movie viewer with typical tastes.\n"
+                "Rate recommended movies realistically on a 1.0 to 5.0 scale reflecting mainstream viewer preferences."
+            )
             for iid in target_iids:
                 cand_str = format_candidate_item_string(iid, item_metadata)
-                prompts_u.append(build_persona_prompt(matched_arch, cand_str, history_items=hist_items))
-                prompts_gen.append(
-                    "You are an average movie viewer with typical tastes.\n\n"
-                    f"Candidate Recommendation: {cand_str}\n"
-                    "Rate this movie (1, 2, 3, 4, or 5). Respond with a single integer digit only:"
-                )
-                prompts_emp.append(
-                    f"Candidate Recommendation: {cand_str}\n"
-                    "Rate this movie (1, 2, 3, 4, or 5). Respond with a single integer digit only:"
-                )
+                sys_u, usr_u = build_persona_messages(matched_arch, cand_str, history_items=hist_items)
+                prompts_u.append({"prompt": f"{sys_u}\n\n{usr_u}", "system_prompt": sys_u, "user_prompt": usr_u})
+
+                usr_gen = f"Candidate Recommendation: {cand_str}\n{RATING_INSTRUCTION}"
+                prompts_gen.append({"prompt": f"{sys_gen}\n\n{usr_gen}", "system_prompt": sys_gen, "user_prompt": usr_gen})
+
+                usr_emp = f"Candidate Recommendation: {cand_str}\n{RATING_INSTRUCTION}"
+                prompts_emp.append({"prompt": usr_emp, "system_prompt": None, "user_prompt": usr_emp})
 
             scores_u = _score_prompts_batched(vllm_provider, prompts_u, batch_size=batch_size)
             scores_gen = _score_prompts_batched(vllm_provider, prompts_gen, batch_size=batch_size)
@@ -493,6 +486,8 @@ def run_fidelity_ablation_evaluation(
         "full_live": bool(full_live and use_vllm),
         "live_vllm_queries": int(live_query_count),
         "bootstrap_resamples": int(num_bootstrap),
+        "vllm_health_probe": vllm_health,
+        "vllm_diagnostics": vllm_provider.get_diagnostics() if vllm_provider is not None else None,
     }
 
     # Aliases for convenience

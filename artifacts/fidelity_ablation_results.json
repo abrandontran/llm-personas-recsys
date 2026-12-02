@@ -1,50 +1,207 @@
 {
   "psi_u": {
     "name": "Full Persona (\\psi_u)",
-    "rmse": 1.209,
-    "ndcg_at_10": 0.645,
-    "d_js": 0.015,
-    "w1": 0.81,
-    "temporal_consistency": 0.912
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
   },
   "psi_generic": {
     "name": "Generic Persona (\\psi_{generic})",
-    "rmse": 1.252,
-    "ndcg_at_10": 0.605,
-    "d_js": 0.014,
-    "w1": 0.767,
-    "temporal_consistency": 0.825
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
   },
   "psi_empty": {
     "name": "Unconditioned (\\psi_\\emptyset)",
-    "rmse": 1.305,
-    "ndcg_at_10": 0.571,
-    "d_js": 0.027,
-    "w1": 0.402,
-    "temporal_consistency": 0.71
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
+  },
+  "pairwise_bootstrap": {
+    "psi_u_vs_psi_generic": {
+      "user_rmse": {
+        "mean": 1.2542003023386152,
+        "ci_low": 1.2067255698487709,
+        "ci_high": 1.3012432866762824,
+        "se": 0.024032447504195743,
+        "mean_b": 1.2542003023386152,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "ndcg_at_10": {
+        "mean": 0.49799514363985586,
+        "ci_low": 0.46057431601576604,
+        "ci_high": 0.5361602257080149,
+        "se": 0.01964933993510113,
+        "mean_b": 0.49799514363985586,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "temporal_consistency": {
+        "mean": 0.7563828723781681,
+        "ci_low": 0.7127673260437365,
+        "ci_high": 0.7971866450735606,
+        "se": 0.0214969922898362,
+        "mean_b": 0.7563828723781681,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      }
+    },
+    "psi_u_vs_psi_empty": {
+      "user_rmse": {
+        "mean": 1.2542003023386152,
+        "ci_low": 1.2067255698487709,
+        "ci_high": 1.3012432866762824,
+        "se": 0.024032447504195743,
+        "mean_b": 1.2542003023386152,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "ndcg_at_10": {
+        "mean": 0.49799514363985586,
+        "ci_low": 0.46057431601576604,
+        "ci_high": 0.5361602257080149,
+        "se": 0.01964933993510113,
+        "mean_b": 0.49799514363985586,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "temporal_consistency": {
+        "mean": 0.7563828723781681,
+        "ci_low": 0.7127673260437365,
+        "ci_high": 0.7971866450735606,
+        "se": 0.0214969922898362,
+        "mean_b": 0.7563828723781681,
+        "diff": 0.0,
+        "diff_ci_low": 0.0,
+        "diff_ci_high": 0.0,
+        "p_value": 1.0
+      }
+    }
+  },
+  "metadata": {
+    "num_eval_users": 100,
+    "live_vllm_used": true,
+    "full_live": true,
+    "live_vllm_queries": 27816,
+    "bootstrap_resamples": 1000
   },
   "full_persona": {
     "name": "Full Persona (\\psi_u)",
-    "rmse": 1.209,
-    "ndcg_at_10": 0.645,
-    "d_js": 0.015,
-    "w1": 0.81,
-    "temporal_consistency": 0.912
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
   },
   "generic_persona": {
     "name": "Generic Persona (\\psi_{generic})",
-    "rmse": 1.252,
-    "ndcg_at_10": 0.605,
-    "d_js": 0.014,
-    "w1": 0.767,
-    "temporal_consistency": 0.825
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
   },
   "unconditioned": {
     "name": "Unconditioned (\\psi_\\emptyset)",
-    "rmse": 1.305,
-    "ndcg_at_10": 0.571,
-    "d_js": 0.027,
-    "w1": 0.402,
-    "temporal_consistency": 0.71
+    "rmse": 1.254,
+    "user_mean_rmse": 1.2542,
+    "user_rmse_ci": [
+      1.2067,
+      1.3012
+    ],
+    "ndcg_at_10": 0.498,
+    "ndcg_ci": [
+      0.4606,
+      0.5362
+    ],
+    "d_js": 0.022,
+    "w1": 1.022,
+    "temporal_consistency": 0.756,
+    "ci_bootstrap": [
+      0.7128,
+      0.7972
+    ]
   }
 }

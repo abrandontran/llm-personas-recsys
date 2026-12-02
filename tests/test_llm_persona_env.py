@@ -1,10 +1,13 @@
 """Unit tests for LLMPersonaEnv, APC Prompt Builder, Mock/VLLM Providers."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import io
 import json
 import sys
 import threading
 import unittest
+from unittest.mock import patch
+import urllib.error
 from pathlib import Path
 
 import numpy as np
@@ -18,9 +21,12 @@ from src.envs.llm_persona_env import (
     LLMPersonaEnv,
     MockFeedbackProvider,
     VLLMFeedbackProvider,
+    build_persona_messages,
     build_persona_prompt,
     extract_logprobs_from_choice,
+    extract_logprobs_with_diagnostics,
     format_candidate_item_record,
+    format_llama3_chat_prompt,
 )
 
 
@@ -245,6 +251,177 @@ class TestLLMPersonaEnv(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_format_llama3_chat_prompt_and_apc_invariance(self):
+        """Llama-3 chat template preserves APC static system prefix and handles unconditioned mode."""
+        sys_p, usr_p0 = build_persona_messages(
+            self.archetypes[0], format_candidate_item_record(100, self.item_metadata), history_items=None
+        )
+        _, usr_p1 = build_persona_messages(
+            self.archetypes[0],
+            format_candidate_item_record(101, self.item_metadata),
+            history_items=[("Test Film 0", 5)],
+        )
+        c0 = format_llama3_chat_prompt(sys_p, usr_p0, include_bos=False)
+        c1 = format_llama3_chat_prompt(sys_p, usr_p1, include_bos=False)
+
+        expected_prefix = f"<|start_header_id|>system<|end_header_id|>\n\n{sys_p}<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n"
+        self.assertTrue(c0.startswith(expected_prefix))
+        self.assertTrue(c1.startswith(expected_prefix))
+        self.assertTrue(c0.endswith("<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"))
+
+        empty_p = format_llama3_chat_prompt(None, usr_p0, include_bos=True)
+        self.assertTrue(empty_p.startswith("<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n"))
+        self.assertNotIn("<|start_header_id|>system<|end_header_id|>", empty_p)
+
+    def test_vllm_tokenize_allowed_token_ids_and_bos_dedup(self):
+        """VLLMFeedbackProvider discovers digit token IDs via /tokenize, sets allowed_token_ids, and deduplicates BOS."""
+        captured = []
+
+        class _FakeResp:
+            def __init__(self, obj):
+                self._b = json.dumps(obj).encode("utf-8")
+
+            def read(self):
+                return self._b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        digit_map = {"1": 16, "2": 17, "3": 18, "4": 19, "5": 20}
+
+        def fake_urlopen(req, timeout=5.0):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith("/v1/models"):
+                return _FakeResp({"data": [{"id": "meta-llama/Meta-Llama-3-8B-Instruct"}]})
+            body = json.loads(req.data.decode("utf-8"))
+            if url.endswith("/tokenize"):
+                txt = body["prompt"]
+                if txt in digit_map:
+                    return _FakeResp({"tokens": [digit_map[txt]]})
+                if txt == "<|begin_of_text|>":
+                    return _FakeResp({"tokens": [128000]})
+                # Default add_special_tokens=True prepends BOS 128000 automatically
+                return _FakeResp({"tokens": [128000, 9999]})
+            captured.append(body)
+            choices = []
+            for idx, p in enumerate(body["prompt"]):
+                if "Toy Story 2" in p:
+                    lp = {"1": -8.0, "2": -6.0, "3": -4.0, "4": -1.5, "5": -0.3}
+                else:
+                    lp = {"1": -0.2, "2": -1.8, "3": -4.0, "4": -7.0, "5": -9.0}
+                choices.append({"index": idx, "text": "5", "logprobs": {"top_logprobs": [lp]}})
+            return _FakeResp({"choices": choices})
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            provider = VLLMFeedbackProvider(vllm_url="http://mock-vllm:8000/v1", max_retries=1)
+            health = provider.verify_live_health()
+
+        self.assertTrue(health["healthy"])
+        self.assertEqual(health["constraint_mode"], "allowed_token_ids")
+        self.assertEqual(health["rating_token_ids"], [16, 17, 18, 19, 20])
+        self.assertFalse(health["include_bos"])
+        self.assertGreater(health["rating_contrast"], 2.0)
+
+        sent = captured[0]
+        self.assertEqual(sent["allowed_token_ids"], [16, 17, 18, 19, 20])
+        self.assertFalse(sent["prompt"][0].startswith("<|begin_of_text|>"))
+        self.assertIn("<|start_header_id|>assistant<|end_header_id|>\n\n", sent["prompt"][0])
+
+    def test_vllm_downgrade_from_allowed_token_ids_to_logit_bias(self):
+        """HTTP 400 on allowed_token_ids downgrades cleanly to logit_bias without exhausting max_retries=1."""
+        modes_seen = []
+
+        class _FakeResp:
+            def __init__(self, obj):
+                self._b = json.dumps(obj).encode("utf-8")
+
+            def read(self):
+                return self._b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        digit_map = {"1": 16, "2": 17, "3": 18, "4": 19, "5": 20}
+
+        def fake_urlopen(req, timeout=5.0):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith("/v1/models"):
+                return _FakeResp({"data": [{"id": "stub-llama3"}]})
+            body = json.loads(req.data.decode("utf-8"))
+            if url.endswith("/tokenize"):
+                txt = body["prompt"]
+                if txt in digit_map:
+                    return _FakeResp({"tokens": [digit_map[txt]]})
+                return _FakeResp({"tokens": [128000]})
+            if "allowed_token_ids" in body:
+                modes_seen.append("allowed_token_ids")
+                raise urllib.error.HTTPError(url, 400, "allowed_token_ids unsupported", {}, io.BytesIO(b"unsupported"))
+            modes_seen.append("logit_bias" if "logit_bias" in body else "other")
+            return _FakeResp(
+                {
+                    "choices": [
+                        {
+                            "index": i,
+                            "text": "4",
+                            "logprobs": {"top_logprobs": [{"1": -6.0, "2": -5.0, "3": -2.0, "4": -0.3, "5": -2.0}]},
+                        }
+                        for i in range(len(body["prompt"]))
+                    ]
+                }
+            )
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            provider = VLLMFeedbackProvider(vllm_url="http://mock-vllm:8000/v1", max_retries=1)
+            res = provider.score_batch([{"system_prompt": "Sys", "user_prompt": "Usr", "prompt": "Sys\n\nUsr"}])
+
+        self.assertEqual(modes_seen, ["allowed_token_ids", "logit_bias"])
+        self.assertEqual(len(res), 1)
+        self.assertEqual(provider.get_diagnostics()["constraint_mode"], "logit_bias")
+        self.assertEqual(provider.get_diagnostics()["full_5_digit_rate"], 1.0)
+
+    def test_vllm_health_check_rejects_uniform_fallback(self):
+        """verify_live_health raises RuntimeError if top_logprobs omit all digits '1'..'5'."""
+        class _FakeResp:
+            def __init__(self, obj):
+                self._b = json.dumps(obj).encode("utf-8")
+
+            def read(self):
+                return self._b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=5.0):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith("/v1/models"):
+                return _FakeResp({"data": [{"id": "stub-llama3"}]})
+            if url.endswith("/tokenize"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))
+            body = json.loads(req.data.decode("utf-8"))
+            choices = [
+                {
+                    "index": idx,
+                    "text": "\n",
+                    "logprobs": {"top_logprobs": [{" ": -0.1, "\n": -2.0, "I": -3.0, "Sure": -4.0, "Based": -5.0}]},
+                }
+                for idx in range(len(body["prompt"]))
+            ]
+            return _FakeResp({"choices": choices})
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            provider = VLLMFeedbackProvider(vllm_url="http://mock-vllm:8000/v1", max_retries=1)
+            with self.assertRaises(RuntimeError):
+                provider.verify_live_health()
 
 
 if __name__ == "__main__":

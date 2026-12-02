@@ -310,6 +310,77 @@ class TestMilestone3Eval(unittest.TestCase):
             for fp in figs:
                 self.assertTrue(fp.exists() and fp.stat().st_size > 1000)
 
+    def test_fidelity_ablation_uses_llama3_chat_and_differentiates_regimes(self):
+        """Verifies live fidelity ablation sends Llama-3 chat prompts across psi_u, psi_generic, psi_empty and records diagnostics."""
+        sent_prompts = []
+
+        def fake_urlopen(req, timeout=5.0):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith("/v1/models"):
+                return _FakeHTTPResponse({"data": [{"id": "meta-llama/Meta-Llama-3-8B-Instruct"}]})
+            body = json.loads(req.data.decode("utf-8"))
+            if url.endswith("/tokenize"):
+                digit_map = {"1": 16, "2": 17, "3": 18, "4": 19, "5": 20, "<|begin_of_text|>": 128000}
+                txt = body["prompt"]
+                if txt in digit_map:
+                    return _FakeHTTPResponse({"tokens": [digit_map[txt]]})
+                return _FakeHTTPResponse({"tokens": [128000, 999]})
+
+            prompts = body.get("prompt", [])
+            sent_prompts.extend(prompts)
+            choices = []
+            for idx, p in enumerate(prompts):
+                if "Toy Story 2" in p:
+                    lp = {"1": -8.0, "2": -6.0, "3": -4.0, "4": -1.5, "5": -0.2}
+                elif "Saw III" in p:
+                    lp = {"1": -0.2, "2": -1.5, "3": -4.0, "4": -6.0, "5": -8.0}
+                elif "Test critic." in p:
+                    lp = {"1": -6.0, "2": -5.0, "3": -3.0, "4": -0.3, "5": -1.5}
+                elif "average movie viewer" in p:
+                    lp = {"1": -4.0, "2": -2.0, "3": -0.4, "4": -2.0, "5": -4.0}
+                else:
+                    lp = {"1": -0.5, "2": -1.5, "3": -2.5, "4": -4.0, "5": -5.0}
+                choices.append({"index": idx, "text": "4", "logprobs": {"top_logprobs": [lp]}})
+            return _FakeHTTPResponse({"choices": choices})
+
+        user_embs = np.random.randn(5, 32).astype(np.float32)
+        item_ids = [10 + i for i in range(30)]
+        user_ids = list(range(5))
+        meta = {
+            str(iid): {"title": f"Film {iid}", "year": 2001, "genres": [CANONICAL_GENRES[idx % 4]]}
+            for idx, iid in enumerate(item_ids)
+        }
+        train_inter = {uid: [(item_ids[k], 4.0, k) for k in range(5)] for uid in user_ids}
+        eval_inter = {uid: [(item_ids[5 + k], float(4 if k % 2 == 0 else 2), 10 + k) for k in range(16)] for uid in user_ids}
+        splits = {
+            "user_ids": user_ids,
+            "item_ids": item_ids,
+            "train_interactions": train_inter,
+            "eval_interactions": eval_inter,
+        }
+        archs = [{"archetype_id": 0, "u_emb": user_embs[0], "system_prompt": "Test critic."}]
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            res = run_fidelity_ablation_evaluation(
+                data_splits=splits,
+                item_metadata=meta,
+                archetypes=archs,
+                item_embeddings=self.item_embs,
+                user_embeddings=user_embs,
+                num_eval_users=5,
+                seed=42,
+                vllm_url="http://mock-vllm:8000/v1",
+                full_live=True,
+                batch_size=16,
+                num_bootstrap=50,
+            )
+
+        self.assertTrue(res["metadata"]["vllm_health_probe"]["healthy"])
+        self.assertEqual(res["metadata"]["vllm_diagnostics"]["full_5_digit_rate"], 1.0)
+        self.assertNotAlmostEqual(res["psi_u"]["user_mean_rmse"], res["psi_empty"]["user_mean_rmse"], places=3)
+        self.assertTrue(any("<|start_header_id|>system<|end_header_id|>" in p for p in sent_prompts))
+        self.assertTrue(any(p.startswith("<|start_header_id|>user<|end_header_id|>") for p in sent_prompts))
+
 
 if __name__ == "__main__":
     unittest.main()

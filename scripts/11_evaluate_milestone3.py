@@ -338,6 +338,24 @@ def run_milestone3_evaluation(
     user_ids = splits["user_ids"]
     genre_matrix = build_genre_matrix(item_metadata, item_ids, item_embeddings.shape[0])
 
+    # Initialize M_LLM environment early so vLLM pre-flight fails fast if unhealthy
+    llm_vec_env = VectorizedPersonaEnv(
+        item_embeddings=item_embeddings,
+        archetypes=archetypes,
+        item_metadata=item_metadata,
+        item_ids=item_ids,
+        num_envs=len(archetypes),
+        backend=backend,
+        vllm_url=vllm_url,
+        max_steps=max_ep_steps,
+        pin_archetypes=True,
+        seed=seed,
+        feedback_provider=feedback_provider,
+    )
+    vllm_health: Optional[Dict[str, Any]] = None
+    if backend == "vllm" and hasattr(llm_vec_env.provider, "verify_live_health"):
+        vllm_health = llm_vec_env.provider.verify_live_health()
+
     # Compute training item popularities for empirical OPE propensity option
     i_map = {iid: idx for idx, iid in enumerate(item_ids)}
     item_pop = np.zeros(item_embeddings.shape[0], dtype=np.float64)
@@ -562,19 +580,6 @@ def run_milestone3_evaluation(
         max_steps=max_ep_steps,
         seed=seed,
     )
-    llm_vec_env = VectorizedPersonaEnv(
-        item_embeddings=item_embeddings,
-        archetypes=archetypes,
-        item_metadata=item_metadata,
-        item_ids=item_ids,
-        num_envs=len(archetypes),
-        backend=backend,
-        vllm_url=vllm_url,
-        max_steps=max_ep_steps,
-        pin_archetypes=True,
-        seed=seed,
-        feedback_provider=feedback_provider,
-    )
 
     cross_sim: Dict[str, Any] = {"M_stat": {}, "M_LLM": {}}
     stat_ratings_all: List[float] = []
@@ -662,6 +667,10 @@ def run_milestone3_evaluation(
             "n_rollouts_per_archetype": int(n_rollouts_per_archetype),
             "bootstrap_resamples": int(num_bootstrap),
             "duration_sec": round(time.time() - t_start, 3),
+            "vllm_health_probe": vllm_health,
+            "vllm_diagnostics": (
+                llm_vec_env.provider.get_diagnostics() if hasattr(llm_vec_env.provider, "get_diagnostics") else None
+            ),
         },
         "movielens_ope": ope_summary,
         "movielens_ope_paired": ope_paired,

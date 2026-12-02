@@ -26,6 +26,10 @@ logger = logging.getLogger(__name__)
 
 RATING_TOKENS: List[str] = ["1", "2", "3", "4", "5"]
 RATING_VALUES: np.ndarray = np.array([1, 2, 3, 4, 5], dtype=np.int64)
+RATING_INSTRUCTION: str = (
+    "Predict the integer rating from 1 (strongly dislike) to 5 (love it) that you would give this movie.\n"
+    "Reply with ONLY a single digit (1, 2, 3, 4, or 5) and no other text."
+)
 
 
 def format_candidate_item_record(
@@ -65,6 +69,56 @@ def _extract_item_title(
     return f"Movie #{item_id}"
 
 
+def build_persona_messages(
+    archetype: Dict[str, Any],
+    item_record: str,
+    history_items: Optional[List[Tuple[str, int]]] = None,
+) -> Tuple[str, str]:
+    """Constructs separated (system_prompt, user_prompt) messages for a persona step."""
+    system_prompt = archetype.get("system_prompt")
+    if not system_prompt:
+        top_genres = ", ".join(archetype.get("top_genres", ["Drama", "Comedy"]))
+        tau_quit = float(archetype.get("tau_quit", 3.0))
+        system_prompt = (
+            f"You are a movie viewer with specific personal tastes.\n"
+            f"Favorite Genres: {top_genres}\n"
+            f"Rating Style: You quit watching recommendations when movies fall below rating {tau_quit:.1f}/5.0.\n"
+            f"Rate recommended movies realistically on a 1.0 to 5.0 scale reflecting your taste."
+        )
+
+    user_parts: List[str] = []
+    if history_items:
+        hist_lines = ["Recent Viewing History:"]
+        for title, rating in history_items[:5]:
+            hist_lines.append(f"- {title} (Rated {int(rating)}/5)")
+        user_parts.append("\n".join(hist_lines))
+
+    user_parts.append(f"Candidate Recommendation: {item_record}\n{RATING_INSTRUCTION}")
+    return str(system_prompt), "\n\n".join(user_parts)
+
+
+def format_llama3_chat_prompt(
+    system_prompt: Optional[str],
+    user_prompt: str,
+    include_bos: bool = False,
+) -> str:
+    """Formats system and user messages with Meta-Llama-3-Instruct header delimiters.
+
+    Preserves APC prefix invariance by placing any static `system_prompt` verbatim
+    at the front of the formatted prompt before variable history and candidate items.
+    """
+    parts: List[str] = ["<|begin_of_text|>"] if include_bos else []
+    if system_prompt:
+        parts.append(
+            f"<|start_header_id|>system<|end_header_id|>\n\n{system_prompt}<|eot_id|>"
+        )
+    parts.append(
+        f"<|start_header_id|>user<|end_header_id|>\n\n{user_prompt}<|eot_id|>"
+        f"<|start_header_id|>assistant<|end_header_id|>\n\n"
+    )
+    return "".join(parts)
+
+
 def build_persona_prompt(
     archetype: Dict[str, Any],
     item_record: str,
@@ -84,31 +138,46 @@ def build_persona_prompt(
     Returns:
         Prompt string ready for single-token rating logprob extraction.
     """
-    system_prompt = archetype.get("system_prompt")
-    if not system_prompt:
-        top_genres = ", ".join(archetype.get("top_genres", ["Drama", "Comedy"]))
-        tau_quit = float(archetype.get("tau_quit", 3.0))
-        system_prompt = (
-            f"You are a movie viewer with specific personal tastes.\n"
-            f"Favorite Genres: {top_genres}\n"
-            f"Rating Style: You quit watching recommendations when movies fall below rating {tau_quit:.1f}/5.0.\n"
-            f"Rate recommended movies realistically on a 1.0 to 5.0 scale reflecting your taste."
-        )
-
-    parts: List[str] = [system_prompt]
-
-    if history_items:
-        hist_lines = ["Recent Viewing History:"]
-        for title, rating in history_items[:5]:
-            hist_lines.append(f"- {title} (Rated {int(rating)}/5)")
-        parts.append("\n".join(hist_lines))
-
-    parts.append(
-        f"Candidate Recommendation: {item_record}\n"
-        f"Rate this movie (1, 2, 3, 4, or 5). Respond with a single integer digit only:"
+    system_prompt, user_prompt = build_persona_messages(
+        archetype=archetype,
+        item_record=item_record,
+        history_items=history_items,
     )
+    return f"{system_prompt}\n\n{user_prompt}"
 
-    return "\n\n".join(parts)
+
+def extract_logprobs_with_diagnostics(
+    choice: Dict[str, Any],
+    temperature: float = 1.0,
+) -> Tuple[np.ndarray, np.ndarray, float, int]:
+    """Extracts 5-class rating logits, probabilities, expected rating, and found digit count."""
+    logprobs_obj = choice.get("logprobs") or {}
+    top_list = logprobs_obj.get("top_logprobs") or [{}]
+    top_logprobs: Dict[str, float] = top_list[0] if (len(top_list) > 0 and top_list[0]) else {}
+
+    raw_lps: List[float] = []
+    found_count = 0
+    for tok in RATING_TOKENS:
+        if tok in top_logprobs:
+            lp = top_logprobs[tok]
+            found_count += 1
+        elif f" {tok}" in top_logprobs:
+            lp = top_logprobs[f" {tok}"]
+            found_count += 1
+        else:
+            lp = -20.0
+        raw_lps.append(float(lp))
+
+    temp = max(1e-5, float(temperature))
+    scaled_logits = np.array(raw_lps, dtype=np.float64) / temp
+
+    max_l = float(np.max(scaled_logits))
+    exp_l = np.exp(scaled_logits - max_l)
+    probs_64 = exp_l / float(np.sum(exp_l))
+    probs_64 /= np.sum(probs_64)
+
+    expected_rating = float(np.clip(np.sum(RATING_VALUES.astype(np.float64) * probs_64), 1.0, 5.0))
+    return scaled_logits.astype(np.float32), probs_64.astype(np.float32), expected_rating, found_count
 
 
 def extract_logprobs_from_choice(
@@ -124,25 +193,8 @@ def extract_logprobs_from_choice(
     Returns:
         Tuple of (logits [5], probs [5], expected_rating in [1.0, 5.0]).
     """
-    logprobs_obj = choice.get("logprobs") or {}
-    top_list = logprobs_obj.get("top_logprobs") or [{}]
-    top_logprobs: Dict[str, float] = top_list[0] if (len(top_list) > 0 and top_list[0]) else {}
-
-    raw_lps: List[float] = []
-    for tok in RATING_TOKENS:
-        lp = top_logprobs.get(tok, top_logprobs.get(f" {tok}", -20.0))
-        raw_lps.append(float(lp))
-
-    temp = max(1e-5, float(temperature))
-    scaled_logits = (np.array(raw_lps, dtype=np.float64) / temp)
-
-    max_l = float(np.max(scaled_logits))
-    exp_l = np.exp(scaled_logits - max_l)
-    probs_64 = exp_l / float(np.sum(exp_l))
-    probs_64 /= np.sum(probs_64)
-
-    expected_rating = float(np.clip(np.sum(RATING_VALUES.astype(np.float64) * probs_64), 1.0, 5.0))
-    return scaled_logits.astype(np.float32), probs_64.astype(np.float32), expected_rating
+    logits, probs, expected_rating, _ = extract_logprobs_with_diagnostics(choice, temperature=temperature)
+    return logits, probs, expected_rating
 
 
 class BasePersonaFeedbackProvider(ABC):
@@ -236,6 +288,8 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
         retry_backoff: float = 0.5,
         fallback_to_mock: bool = False,
         mock_provider: Optional[MockFeedbackProvider] = None,
+        use_chat_template: bool = True,
+        constraint_mode: str = "auto",
     ) -> None:
         self.vllm_url = vllm_url.rstrip("/")
         self.model_name = model_name
@@ -245,6 +299,218 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
         self.retry_backoff = float(retry_backoff)
         self.fallback_to_mock = bool(fallback_to_mock)
         self.mock_provider = mock_provider or MockFeedbackProvider(temperature=self.temperature)
+        self.use_chat_template = bool(use_chat_template)
+        self.constraint_mode = str(constraint_mode)
+
+        self._capabilities_resolved = False
+        self._rating_token_ids: Optional[List[int]] = None
+        self._include_bos = False
+        self._active_constraint_mode = "unconstrained"
+        self._logprobs_k = 5
+        self._warned_uniform_fallback = False
+        self.stats: Dict[str, Any] = {
+            "total_scored": 0,
+            "digits_found_sum": 0,
+            "full_5_digit_queries": 0,
+            "uniform_fallback_queries": 0,
+        }
+
+    def _base_server_url(self) -> str:
+        """Returns server root URL without trailing '/v1' for utility endpoints like /tokenize."""
+        if self.vllm_url.endswith("/v1"):
+            return self.vllm_url[:-3]
+        return self.vllm_url
+
+    def _tokenize_text(
+        self,
+        model_id: str,
+        text: str,
+        add_special_tokens: Optional[bool] = None,
+    ) -> Optional[List[int]]:
+        """Queries vLLM POST /tokenize utility endpoint if available."""
+        root = self._base_server_url()
+        endpoint = f"{root}/tokenize"
+        body: Dict[str, Any] = {"model": model_id, "prompt": text}
+        if add_special_tokens is not None:
+            body["add_special_tokens"] = bool(add_special_tokens)
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=min(5.0, self.timeout)) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                tokens = data.get("tokens") or data.get("token_ids")
+                if isinstance(tokens, list) and len(tokens) > 0 and all(isinstance(t, int) for t in tokens):
+                    return [int(t) for t in tokens]
+        except Exception as exc:
+            logger.debug(f"vLLM /tokenize probe skipped or failed ({endpoint}): {exc}")
+        return None
+
+    def _ensure_capabilities_resolved(self) -> str:
+        """Resolves served model ID, digit token IDs for constrained scoring, and BOS behavior."""
+        model_id = self.resolve_model_name()
+        if self._capabilities_resolved:
+            return model_id
+
+        self._capabilities_resolved = True
+        if self.constraint_mode != "none":
+            digit_ids: List[int] = []
+            for tok in RATING_TOKENS:
+                toks = self._tokenize_text(model_id, tok, add_special_tokens=False)
+                if toks:
+                    digit_ids.append(int(toks[-1]))
+            if len(digit_ids) == 5 and len(set(digit_ids)) == 5:
+                self._rating_token_ids = digit_ids
+                bos_toks = self._tokenize_text(model_id, "<|begin_of_text|>", add_special_tokens=False)
+                probe_toks = self._tokenize_text(model_id, "rating_probe", add_special_tokens=True)
+                if bos_toks and probe_toks and probe_toks[0] == bos_toks[0]:
+                    # Endpoint auto-prepends BOS; omit duplicate literal <|begin_of_text|>
+                    self._include_bos = False
+                elif bos_toks:
+                    self._include_bos = True
+
+                if self.constraint_mode == "logit_bias":
+                    self._active_constraint_mode = "logit_bias"
+                    self._logprobs_k = 10
+                else:
+                    self._active_constraint_mode = "allowed_token_ids"
+                    self._logprobs_k = 5
+                logger.info(
+                    f"Resolved vLLM digit token IDs {self._rating_token_ids} "
+                    f"(constraint_mode={self._active_constraint_mode}, include_bos={self._include_bos})"
+                )
+            else:
+                self._rating_token_ids = None
+                self._active_constraint_mode = "unconstrained"
+                self._logprobs_k = 20
+
+        return model_id
+
+    def _format_request_prompt(self, req: Dict[str, Any]) -> str:
+        """Applies Llama-3-Instruct chat delimiters when appropriate while preserving APC prefixes."""
+        raw_prompt = str(req["prompt"])
+        if not self.use_chat_template or "<|start_header_id|>" in raw_prompt:
+            return raw_prompt
+
+        if "system_prompt" in req or "user_prompt" in req:
+            return format_llama3_chat_prompt(
+                system_prompt=req.get("system_prompt"),
+                user_prompt=str(req.get("user_prompt", raw_prompt)),
+                include_bos=self._include_bos,
+            )
+
+        return format_llama3_chat_prompt(
+            system_prompt=None,
+            user_prompt=raw_prompt,
+            include_bos=self._include_bos,
+        )
+
+    def _build_completion_payload(self, model_id: str, prompts: List[str]) -> Dict[str, Any]:
+        """Constructs the JSON payload for /v1/completions based on active constraint mode."""
+        payload: Dict[str, Any] = {
+            "model": model_id,
+            "prompt": prompts,
+            "max_tokens": 1,
+            "temperature": 1.0,
+            "logprobs": self._logprobs_k,
+        }
+        if self._rating_token_ids:
+            if self._active_constraint_mode == "allowed_token_ids":
+                payload["allowed_token_ids"] = list(self._rating_token_ids)
+                payload["logprobs"] = 5
+            elif self._active_constraint_mode == "logit_bias":
+                payload["logit_bias"] = {str(tid): 50.0 for tid in self._rating_token_ids}
+                payload["logprobs"] = min(20, max(5, self._logprobs_k))
+        return payload
+
+    def get_diagnostics(self) -> Dict[str, Any]:
+        """Returns cumulative live vLLM logprob extraction diagnostics."""
+        total = int(self.stats["total_scored"])
+        denom = max(1, total)
+        return {
+            "model_name": self.model_name,
+            "constraint_mode": self._active_constraint_mode,
+            "rating_token_ids": self._rating_token_ids,
+            "include_bos": bool(self._include_bos),
+            "total_scored": total,
+            "mean_digits_found": round(float(self.stats["digits_found_sum"]) / denom, 4),
+            "full_5_digit_rate": round(float(self.stats["full_5_digit_queries"]) / denom, 4),
+            "uniform_fallback_rate": round(float(self.stats["uniform_fallback_queries"]) / denom, 4),
+        }
+
+    def verify_live_health(self, require_contrast: Optional[bool] = None) -> Dict[str, Any]:
+        """Runs a fast two-prompt contrastive probe to verify non-degenerate rating logprobs."""
+        pos_req = {
+            "system_prompt": (
+                "You are a movie viewer with specific personal tastes.\n"
+                "Favorite Genres: Animation, Children's, Comedy\n"
+                "Adored Titles: Toy Story (1995), Monsters, Inc. (2001)\n"
+                "Rate recommended movies realistically on a 1.0 to 5.0 scale reflecting your taste."
+            ),
+            "user_prompt": (
+                "Recent Viewing History:\n"
+                "- Toy Story (1995) (Rated 5/5)\n\n"
+                "Candidate Recommendation: [Title: Toy Story 2 | Year: 1999 | Genres: Animation, Children's, Comedy | "
+                "Synopsis: Woody is stolen by a toy collector and Buzz Lightyear leads a joyful rescue mission.]\n"
+                f"{RATING_INSTRUCTION}"
+            ),
+            "prompt": "",
+        }
+        neg_req = {
+            "system_prompt": pos_req["system_prompt"],
+            "user_prompt": (
+                "Recent Viewing History:\n"
+                "- The Shining (1980) (Rated 1/5)\n\n"
+                "Candidate Recommendation: [Title: Saw III | Year: 2006 | Genres: Horror, Thriller | "
+                "Synopsis: A gruesome torture dungeon filled with graphic gore and sadistic traps.]\n"
+                f"{RATING_INSTRUCTION}"
+            ),
+            "prompt": "",
+        }
+
+        prev_total = int(self.stats["total_scored"])
+        prev_digits = int(self.stats["digits_found_sum"])
+        prev_uniform = int(self.stats["uniform_fallback_queries"])
+
+        scored = self.score_batch([pos_req, neg_req])
+        pos_logits, _, pos_exp = scored[0]
+        neg_logits, _, neg_exp = scored[1]
+
+        delta_total = max(1, int(self.stats["total_scored"]) - prev_total)
+        probe_digits_avg = (int(self.stats["digits_found_sum"]) - prev_digits) / delta_total
+        probe_uniform = int(self.stats["uniform_fallback_queries"]) - prev_uniform
+
+        contrast = float(pos_exp - neg_exp)
+        use_contrast = (self._rating_token_ids is not None) if require_contrast is None else bool(require_contrast)
+
+        if probe_uniform > 0 or (np.std(pos_logits) < 1e-4 and np.std(neg_logits) < 1e-4):
+            raise RuntimeError(
+                "Live vLLM health probe failed: received degenerate uniform fallback logprobs "
+                f"(digits_avg={probe_digits_avg:.2f}/5, mode={self._active_constraint_mode}, "
+                f"pos_E[r]={pos_exp:.4f}, neg_E[r]={neg_exp:.4f})."
+            )
+        if use_contrast and contrast <= 0.10:
+            raise RuntimeError(
+                "Live vLLM health probe failed contrastive taste check: "
+                f"pos_E[r]={pos_exp:.4f} vs neg_E[r]={neg_exp:.4f} (diff={contrast:.4f})."
+            )
+
+        report = {
+            "healthy": True,
+            "model_name": self.model_name,
+            "constraint_mode": self._active_constraint_mode,
+            "rating_token_ids": self._rating_token_ids,
+            "include_bos": bool(self._include_bos),
+            "probe_digits_avg": round(float(probe_digits_avg), 2),
+            "positive_expected_rating": round(float(pos_exp), 4),
+            "negative_expected_rating": round(float(neg_exp), 4),
+            "rating_contrast": round(contrast, 4),
+        }
+        logger.info(f"[vLLM HEALTH OK] {json.dumps(report)}")
+        return report
 
     def resolve_model_name(self) -> str:
         """Queries /v1/models to discover the served model ID if not explicitly configured."""
@@ -274,20 +540,16 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
         if not requests:
             return []
 
-        model_id = self.resolve_model_name()
-        prompts = [req["prompt"] for req in requests]
+        model_id = self._ensure_capabilities_resolved()
+        prompts = [self._format_request_prompt(req) for req in requests]
         endpoint = f"{self.vllm_url}/completions"
-        payload = {
-            "model": model_id,
-            "prompt": prompts,
-            "max_tokens": 1,
-            "temperature": 0.0,
-            "logprobs": 5,
-        }
-        encoded = json.dumps(payload).encode("utf-8")
 
         last_error: Optional[Exception] = None
-        for attempt in range(self.max_retries):
+        attempt = 0
+        downgrades = 0
+        while attempt < self.max_retries:
+            payload = self._build_completion_payload(model_id, prompts)
+            encoded = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(
                 endpoint,
                 data=encoded,
@@ -320,22 +582,68 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
                 for ch in ordered:
                     if ch is None:
                         raise ValueError("Missing choice entry in vLLM batched response")
-                    results.append(extract_logprobs_from_choice(ch, temperature=self.temperature))
+                    logits, probs, exp_r, found_cnt = extract_logprobs_with_diagnostics(
+                        ch, temperature=self.temperature
+                    )
+                    self.stats["total_scored"] += 1
+                    self.stats["digits_found_sum"] += found_cnt
+                    if found_cnt == 5:
+                        self.stats["full_5_digit_queries"] += 1
+                    if found_cnt == 0:
+                        self.stats["uniform_fallback_queries"] += 1
+                        if not self._warned_uniform_fallback:
+                            self._warned_uniform_fallback = True
+                            logger.warning(
+                                "vLLM response omitted all rating digits '1'..'5' in top_logprobs "
+                                "(falling back to uniform probabilities). Check constraint_mode/logprobs."
+                            )
+                    results.append((logits, probs, exp_r))
                 return results
+
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code in (400, 422) and downgrades < 3:
+                    if self._active_constraint_mode == "allowed_token_ids":
+                        logger.warning(
+                            f"vLLM rejected allowed_token_ids (HTTP {exc.code}); downgrading to logit_bias."
+                        )
+                        self._active_constraint_mode = "logit_bias"
+                        self._logprobs_k = 10
+                        downgrades += 1
+                        continue
+                    if self._active_constraint_mode == "logit_bias":
+                        logger.warning(
+                            f"vLLM rejected logit_bias (HTTP {exc.code}); downgrading to unconstrained logprobs=20."
+                        )
+                        self._active_constraint_mode = "unconstrained"
+                        self._logprobs_k = 20
+                        downgrades += 1
+                        continue
+                    if self._logprobs_k > 5:
+                        self._logprobs_k = 5
+                        downgrades += 1
+                        continue
+                attempt += 1
+                if attempt < self.max_retries:
+                    sleep_s = self.retry_backoff * (2 ** (attempt - 1))
+                    logger.warning(
+                        f"vLLM batch HTTP {exc.code} attempt {attempt}/{self.max_retries}; retrying in {sleep_s:.2f}s..."
+                    )
+                    time.sleep(sleep_s)
 
             except (
                 urllib.error.URLError,
-                urllib.error.HTTPError,
                 TimeoutError,
                 ConnectionError,
                 json.JSONDecodeError,
                 ValueError,
             ) as exc:
                 last_error = exc
-                if attempt < self.max_retries - 1:
-                    sleep_s = self.retry_backoff * (2 ** attempt)
+                attempt += 1
+                if attempt < self.max_retries:
+                    sleep_s = self.retry_backoff * (2 ** (attempt - 1))
                     logger.warning(
-                        f"vLLM batch request attempt {attempt + 1}/{self.max_retries} failed ({exc}); "
+                        f"vLLM batch request attempt {attempt}/{self.max_retries} failed ({exc}); "
                         f"retrying in {sleep_s:.2f}s..."
                     )
                     time.sleep(sleep_s)
@@ -493,17 +801,21 @@ class LLMPersonaEnv(RecEnv):
             else item_idx
         )
         item_record = format_candidate_item_record(item_id, self.item_metadata)
-        prompt = build_persona_prompt(
+        hist = self.prompt_history if self.include_prompt_history else None
+        sys_prompt, user_prompt = build_persona_messages(
             archetype=self.current_archetype,
             item_record=item_record,
-            history_items=self.prompt_history if self.include_prompt_history else None,
+            history_items=hist,
         )
+        prompt = f"{sys_prompt}\n\n{user_prompt}"
 
         return {
             "item_idx": int(item_idx),
             "item_id": item_id,
             "item_emb": item_emb,
             "u_emb": self.u_emb,
+            "system_prompt": sys_prompt,
+            "user_prompt": user_prompt,
             "prompt": prompt,
             "rng": self.np_random,
         }

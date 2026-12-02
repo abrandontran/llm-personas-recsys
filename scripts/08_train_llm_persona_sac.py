@@ -263,6 +263,15 @@ def run_training(
         f"max_ep_steps={max_ep_steps}, device={torch_device}"
     )
 
+    vllm_health: Optional[Dict[str, Any]] = None
+    if backend == "vllm" and hasattr(vec_env.provider, "verify_live_health"):
+        try:
+            vllm_health = vec_env.provider.verify_live_health()
+        except Exception as exc:
+            if not fallback_to_mock:
+                raise
+            logger.warning(f"Live vLLM pre-flight health check failed ({exc}); continuing with fallback_to_mock=True.")
+
     agent = SACAgent(
         obs_dim=202,
         action_dim=32,
@@ -415,6 +424,10 @@ def run_training(
         "final_mean_rating": float(np.mean([e["mean_rating"] for e in episode_logs[-k_envs:]])) if episode_logs else 0.0,
         "final_alpha": float(agent.alpha),
         "final_policy_entropy": float(update_logs[-1]["policy_entropy"]) if update_logs else 0.0,
+        "vllm_health_probe": vllm_health,
+        "vllm_diagnostics": (
+            vec_env.provider.get_diagnostics() if hasattr(vec_env.provider, "get_diagnostics") else None
+        ),
         "update_logs": update_logs,
         "episode_count_by_churn": int(sum(1 for e in episode_logs if e["terminated_by_churn"])),
     }
