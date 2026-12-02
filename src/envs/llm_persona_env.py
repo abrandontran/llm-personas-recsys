@@ -414,7 +414,7 @@ class VLLMFeedbackProvider(BasePersonaFeedbackProvider):
             "model": model_id,
             "prompt": prompts,
             "max_tokens": 1,
-            "temperature": 1.0,
+            "temperature": 0.0,
             "logprobs": self._logprobs_k,
         }
         if self._rating_token_ids:
