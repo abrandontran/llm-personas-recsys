@@ -1,0 +1,181 @@
+\documentclass[handout]{beamer}
+\usetheme{PomonaMath}
+
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{bm}
+\usepackage{graphicx}
+
+\setlength{\wideitemsep}{2pt}
+
+\title[5-Min Pitch: LLM Persona RL]{\textbf{5-Minute Update:} Reinforcement Learning for Recommender Systems via \textit{In Silico} LLM Personas}
+\author{Brandon Tran}
+\institute[S\&DS]{Yale University}
+\date{December 8, 2026}
+
+\begin{document}
+
+\maketitle
+
+%=============================================================================
+\section{The Problem \& Role of RL}
+%=============================================================================
+
+% Slide 2: Colloquial Problem + Sequential Decision Making
+\begin{frame}{Why Sequential RL for Recommendations?}
+  \begin{block}{From One-Off Clicks to 20-Movie User Journeys}
+    \small
+    \begin{itemize}
+      \item Classic recommender approaches typically optimize the \textbf{very next click}, treating each suggestion in isolation.
+      \item \textbf{Problem:} Every suggestion shapes what a user wants next; repeating similar hits breeds boredom, fatigue, and early churn.
+    \end{itemize}
+  \end{block}
+
+  \pause
+  \vspace{-0.05cm}
+
+  \begin{alertblock}{Where Sequential Decision Making (RL) Enters}
+    \small
+    \begin{itemize}
+      \item \textbf{Long-Horizon Control:} RL trades immediate clicks for sustained satisfaction and retention across a \textbf{20-movie session}.
+      \item \textbf{Core Research Question:} Can generative \texttt{Llama-3-8B} viewer personas improve on a \textbf{RecSim-style simulator we built} (matrix factorization $+$ genre-boredom rule)?
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+%=============================================================================
+\section{Midterm Plan vs.\ Reality}
+%=============================================================================
+
+% Slide 3: Midterm Plan vs. Pivots (Causal Reframing)
+\begin{frame}{From Midterm Ambition to Reality: Three Pivots}
+  \begin{columns}[t]
+    \begin{column}{0.46\textwidth}
+      \begin{block}{What We Pitched at Midterm}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Scale:} Train continuous SAC from scratch for $10^6$ steps under $<12\text{ ms}$ token scoring.
+          \item \textbf{Headline Goal:} Prove LLM gyms close the sim-to-real gap cleanly.
+          \item \textbf{Assumption:} Zero-shot LLM prompts act like accurate human raters.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \hfill\vrule\hfill
+
+    \begin{column}{0.50\textwidth}
+      \begin{alertblock}{Learnings from Experiments}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Feasibility Proven ($64\text{k}$ Live Steps):} After resolving an early rating-extraction failure, we trained live for $64{,}000$ warm-started steps ($24\text{ steps/s}$).
+          \item \textbf{Evaluation Scope:} Cross-domain transfer was dropped (unaligned dataset features); evaluation stayed on MovieLens and the same $32$ personas.
+          \item \textbf{Diagnostic Pivot:} Zero-shot LLMs traded rating accuracy for spread $\to$ reframed around \textbf{feasibility \& honest limits}.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=============================================================================
+\section{What Worked}
+%=============================================================================
+
+% Slide 4: Live Closed-Loop Practicality & MovieLens Win Over RecSim-Trained Policy
+\begin{frame}{What Worked: Live RL \& Policy Gains}
+  \begin{columns}[c]
+    \begin{column}{0.46\textwidth}
+      \footnotesize
+      \textbf{1. Closed-Loop LLM RL Is Practical}
+      \begin{itemize}
+        \item Ran $64{,}000$ live steps across \textbf{32 viewer personas} ($24\text{ steps/s}$); never once had to guess a fallback rating (\textbf{99.8\%--99.98\%} valid).
+        \item Return doubled Q1 ($+1.41$) $\to$ Q4 ($+2.97$); length grew $3.69 \to 5.54$ as churn fell $93\% \to 82\%$ (trained \& tested on same $32$ personas).
+      \end{itemize}
+
+      \vspace{0.06cm}
+      \textbf{2. Beats RecSim-Trained Policy (MovieLens)}
+      \begin{itemize}
+        \item \textbf{SNIPS Score:} \texttt{LLM SAC} ($\mathbf{0.72}$) beat RecSim-trained policy ($0.58$, $p < 0.001$; Random $0.49$, offline \texttt{CQL} $0.75$).
+        \item Without a compute-matched control, some edge may just be extra training.
+      \end{itemize}
+    \end{column}
+
+    \hfill\vrule\hfill
+
+    \begin{column}{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{figures/final_fig2_m2_training_curves.png}
+      \vspace{0.03cm}
+      {\scriptsize Live closed-loop RL across $13{,}391$ episodes ($44.4\text{ min}$): rising return and session length.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=============================================================================
+\section{RecSys Competitiveness}
+%=============================================================================
+
+% Slide 5: Policy vs. World Model against Classical RecSys
+\begin{frame}{Are We Competitive Against Classical RecSys?}
+  \begin{columns}[c]
+    \begin{column}{0.48\textwidth}
+      \footnotesize
+      \textbf{Two Distinct Questions ($27{,}816$ Audit Queries)}
+      \begin{itemize}
+        \item \textbf{As a Policy (Competitive):} \texttt{LLM SAC} ($0.72$) beats our RecSim-trained policy ($0.58$) and nears offline \texttt{CQL} ($0.75$), which trained directly on those static logs.
+        \item \textbf{As a Rater (Not Competitive Yet):} Zero-shot personas ($1.14\text{--}1.22$ RMSE) roughly tie global mean ($1.165$) and lose to \textbf{per-movie averages} ($1.017$), per-user averages ($1.069$), and \textbf{SVD} ($1.036$).
+        \item \textbf{Looks Promising:} Cut gap between predicted and real overall rating distributions ($W_1$) to \textbf{0.41} ($0.64$ uncond.) $+$ $+0.01$ temporal consistency, though per-user correlation was not measured.
+      \end{itemize}
+    \end{column}
+
+    \hfill\vrule\hfill
+
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{figures/final_fig5_behavioral_and_fidelity.png}
+      \vspace{0.03cm}
+      {\scriptsize Variety vs.\ repetition (left) and persona RMSE vs.\ calibration tradeoff (right).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 6: Cross-Domain Null & Evaluation Diagnostics
+\begin{frame}{What We Failed to Prove \& Diagnostic Lessons}
+  \centering
+  \includegraphics[width=\linewidth,height=0.39\textheight,keepaspectratio]{figures/final_fig4_transfer_and_kuairec.png}
+
+  \vspace{0.05cm}
+  \begin{block}{Honest Boundaries Exposed by Our Benchmarks}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{No Sim-to-Real Proof Yet:} In-simulator wins reflect home-field advantage, and stopping after $96$ total sessions over-counted viewers who quit fast.
+      \item \textbf{Surrogate \& Control Limits:} SNIPS tests single-step rewards, the \textbf{RecSim-style simulator} ranked policies closer to SNIPS ($\rho{=}0.80$ vs.\ $0.40$; suggestive with $n{=}4$), and the LLM agent got more training updates ($1$ seed).
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+%=============================================================================
+\section{Research Impact}
+%=============================================================================
+
+% Slide 7: Research Impact & Pointer to 15-Minute Talk
+\begin{frame}{Research Impact \& 15-Minute Deep Dive}
+  \begin{block}{What This Study Contributes Beyond One Model}
+    \small
+    \begin{itemize}
+      \item \textbf{Open Code Blueprint:} Shares open code that eliminates silent LLM rating-extraction collapse, making live continuous RL loops practical on open weights.
+      \item \textbf{Clear Guardrails:} Persona simulation matched the overall 1-to-5 rating distribution better, yet our RecSim-style simulator ranked policies better; next steps need \textbf{LoRA calibration}, \textbf{shared text encoders}, and \textbf{fixed rollout quotas}.
+    \end{itemize}
+  \end{block}
+
+  \pause
+  \vspace{-0.05cm}
+
+  \begin{alertblock}{Want Full Technical Details? Watch the 15-Minute Presentation!}
+    \small
+    \begin{itemize}
+      \item Covers the $202$-D POMDP formulation, Boltzmann SNIPS confidence tables, all $7$ fidelity baselines, quit-threshold breakdowns, and next-step experiments.
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,190 @@
+{
+  "total_transitions": 64000,
+  "total_episodes": 13391,
+  "duration_sec": 2664.471,
+  "throughput_sps": 24.019777284121314,
+  "overall_mean_return": 2.3082667463221567,
+  "overall_ci95_return": 0.07930734870486618,
+  "overall_mean_length": 4.762676424464193,
+  "overall_ci95_length": 0.11047984803188558,
+  "overall_mean_rating": 2.932118236128743,
+  "overall_churn_rate": 0.8697632738406392,
+  "overall_trunc_rate": 0.1326263908595325,
+  "corr_tau_quit_vs_return": -0.6346014730973557,
+  "corr_tau_quit_vs_length": -0.7888909516429677,
+  "peak_alpha": {
+    "total_steps": 25760,
+    "critic_loss": 51.48695945739746,
+    "actor_loss": -40.00456714630127,
+    "alpha_loss": 1.4089899063110352,
+    "alpha": 0.03506762534379959,
+    "policy_entropy": -32.4205117225647,
+    "mean_episode_return": 1.265625,
+    "mean_episode_length": 3.375,
+    "mean_rating": 2.8828925
+  },
+  "peak_entropy": {
+    "total_steps": 63488,
+    "critic_loss": 16.326083183288574,
+    "actor_loss": -31.43615198135376,
+    "alpha_loss": -14.350351572036743,
+    "alpha": 0.015050394460558891,
+    "policy_entropy": -28.578973531723022,
+    "mean_episode_return": 3.5546875,
+    "mean_episode_length": 6.3125,
+    "mean_rating": 2.9414434375000003
+  },
+  "min_entropy": {
+    "total_steps": 1344,
+    "critic_loss": 388.28723526000977,
+    "actor_loss": -48.44356346130371,
+    "alpha_loss": 205.8454647064209,
+    "alpha": 0.0076001547276973724,
+    "policy_entropy": -74.13586044311523,
+    "mean_episode_return": 1.7734375,
+    "mean_episode_length": 4.84375,
+    "mean_rating": 2.9325671875
+  },
+  "first_update": {
+    "total_steps": 1024,
+    "critic_loss": 1247.0424346923828,
+    "actor_loss": -53.55646228790283,
+    "alpha_loss": 119.34409046173096,
+    "alpha": 0.006764183286577463,
+    "policy_entropy": -55.8608021736145,
+    "mean_episode_return": 0.8125,
+    "mean_episode_length": 3.15625,
+    "mean_rating": 2.8083334375
+  },
+  "last_update": {
+    "total_steps": 64000,
+    "critic_loss": 14.48106837272644,
+    "actor_loss": -31.201603174209595,
+    "alpha_loss": 2.9356557205319405,
+    "alpha": 0.014770171605050564,
+    "policy_entropy": -32.696436643600464,
+    "mean_episode_return": 3.875,
+    "mean_episode_length": 6.75,
+    "mean_rating": 3.0319196875
+  },
+  "quartiles": [
+    {
+      "quartile": "Q1",
+      "step_range": "32--12576",
+      "n_episodes": 3347,
+      "mean_return": 1.4050642366298178,
+      "ci95_return": 0.12014056717796484,
+      "mean_length": 3.6922617269196296,
+      "ci95_length": 0.1818639522682779,
+      "mean_rating": 2.872586086047206,
+      "churn_rate": 0.9300866447564984,
+      "trunc_rate": 0.07290110546758291
+    },
+    {
+      "quartile": "Q2",
+      "step_range": "12576--30752",
+      "n_episodes": 3348,
+      "mean_return": 2.7821087216248506,
+      "ci95_return": 0.16294093913518023,
+      "mean_length": 5.4420549581839905,
+      "ci95_length": 0.2296114548032637,
+      "mean_rating": 3.0676016995221027,
+      "churn_rate": 0.8554360812425329,
+      "trunc_rate": 0.1478494623655914
+    },
+    {
+      "quartile": "Q3",
+      "step_range": "30752--45440",
+      "n_episodes": 3348,
+      "mean_return": 2.076388888888889,
+      "ci95_return": 0.1579197311987676,
+      "mean_length": 4.376344086021505,
+      "ci95_length": 0.21882613693490544,
+      "mean_rating": 2.833507278972521,
+      "churn_rate": 0.8712664277180406,
+      "trunc_rate": 0.13022700119474312
+    },
+    {
+      "quartile": "Q4",
+      "step_range": "45440--64000",
+      "n_episodes": 3348,
+      "mean_return": 2.969235364396655,
+      "ci95_return": 0.18158077941913803,
+      "mean_length": 5.539725209080048,
+      "ci95_length": 0.24277044119317998,
+      "mean_rating": 2.9547600985663083,
+      "churn_rate": 0.8222819593787336,
+      "trunc_rate": 0.17951015531660694
+    }
+  ],
+  "top3_archetypes": [
+    {
+      "archetype_id": 11,
+      "n_episodes": 104,
+      "mean_return": 13.430288461538462,
+      "std_return": 3.7700043667999656,
+      "mean_length": 19.16346153846154,
+      "mean_rating": 3.8363781730769233,
+      "churn_rate": 0.057692307692307696,
+      "tau_quit": 1.0,
+      "se_return": 0.369679342935443
+    },
+    {
+      "archetype_id": 3,
+      "n_episodes": 103,
+      "mean_return": 12.094660194174757,
+      "std_return": 3.136814237386484,
+      "mean_length": 19.262135922330096,
+      "mean_rating": 3.7069833980582527,
+      "churn_rate": 0.06796116504854369,
+      "tau_quit": 1.0,
+      "se_return": 0.3090794908259502
+    },
+    {
+      "archetype_id": 29,
+      "n_episodes": 103,
+      "mean_return": 11.21116504854369,
+      "std_return": 2.8424213997344547,
+      "mean_length": 19.310679611650485,
+      "mean_rating": 3.6291015533980584,
+      "churn_rate": 0.05825242718446602,
+      "tau_quit": 1.0,
+      "se_return": 0.280072102603909
+    }
+  ],
+  "bottom3_archetypes": [
+    {
+      "archetype_id": 17,
+      "n_episodes": 1425,
+      "mean_return": -0.1163157894736842,
+      "std_return": 0.5777250752447296,
+      "mean_length": 1.4035087719298245,
+      "mean_rating": 2.4832864701754387,
+      "churn_rate": 1.0,
+      "tau_quit": 3.0,
+      "se_return": 0.01530431111298963
+    },
+    {
+      "archetype_id": 28,
+      "n_episodes": 1690,
+      "mean_return": -0.023372781065088756,
+      "std_return": 0.5556383977901751,
+      "mean_length": 1.183431952662722,
+      "mean_rating": 2.7501676686390533,
+      "churn_rate": 1.0,
+      "tau_quit": 3.5,
+      "se_return": 0.01351602224972017
+    },
+    {
+      "archetype_id": 4,
+      "n_episodes": 1140,
+      "mean_return": 0.06293859649122807,
+      "std_return": 0.9193422734308914,
+      "mean_length": 1.7535087719298246,
+      "mean_rating": 2.4924152192982456,
+      "churn_rate": 1.0,
+      "tau_quit": 3.0,
+      "se_return": 0.027228568197164054
+    }
+  ]
+}

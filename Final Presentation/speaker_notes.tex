@@ -1,0 +1,99 @@
+\documentclass[]{0_aga-homework}
+
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\setlist[itemize]{leftmargin=1.5em, itemsep=3pt, topsep=2pt}
+
+\title{\textbf{Speaker Practice Notes (5-Minute Pitch Deck: \texttt{pitch\_5min.pdf})}\\
+\large \textbf{5-Minute Update:} Reinforcement Learning for Recommender Systems via \textit{In Silico} LLM Personas}
+
+\date{December 8, 2026}
+
+\begin{document}
+
+\noindent\textbf{Delivery Target:} Strict 5-Minute Pitch ($\approx$655 spoken words total $\cdot$ 135--140 words/min $\cdot$ $\sim$4.7 min delivery) paired with \texttt{pitch\_5min.pdf}. \\
+\textbf{How to Use:} Every bullet is written verbatim to be read aloud to a general statistical audience. Each bullet mirrors and unpacks the corresponding point on the slide without repeating its wording. Invite listeners to the \textbf{15-minute presentation} (\texttt{presentation.pdf}) for formal POMDP equations and full baseline tables.
+
+\bigskip
+\hrule
+\bigskip
+
+%=============================================================================
+\section*{Slide 1: Title Slide ($\sim$18 seconds $\cdot$ 41 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: Title, Author, Yale S\&DS Affiliation, December 8, 2026.}
+
+\begin{itemize}
+  \item At midterm, we asked whether language models can improve on a RecSim-style simulator we built for training recommender systems with reinforcement learning. Today I'll share what worked, where classical methods still win, and what this teaches us going forward.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 2: Why Sequential RL for Recommendations? ($\sim$42 seconds $\cdot$ 98 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: One-Off Clicks (top block) vs.\ Sequential Decision Making \& Core Question (bottom alert).}
+
+\begin{itemize}
+  \item Classic recommender approaches treat recommendations as one-off predictions, trying to maximize the chance you click the very next item.
+  \item In reality, every suggestion changes what a viewer wants next; repeating similar hits causes boredom and pushes people to close the app.
+  \item Reinforcement learning lets an algorithm plan across an entire browsing session, say twenty movies in a row, balancing immediate enjoyment against keeping the user engaged.
+  \item Because experimenting on live users is risky, we built a RecSim-style simulator combining matrix factorization with a simple genre-boredom rule, and tested whether Llama-3-8B roleplaying viewer personas improves on it.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 3: From Midterm Ambition to Reality ($\sim$44 seconds $\cdot$ 101 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: Midterm Pitch (left) vs.\ Learnings from Experiments (right).}
+
+\begin{itemize}
+  \item At midterm, we hoped to train an RL policy from scratch for a million steps and prove that a language-model simulator cleanly closes the sim-to-real gap.
+  \item Three practical discoveries reshaped that plan. First, after resolving an early rating-extraction failure, querying an eight-billion-parameter model was still much heavier than simple math, so we warm-started our policy and trained for sixty-four thousand live steps.
+  \item Second, we narrowed our evaluation to MovieLens rather than cross-domain transfer, and third, the model lagged per-movie averages on rating accuracy, turning this into a feasibility and diagnostic study.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 4: What Worked: Live RL \& Policy Gains ($\sim$48 seconds $\cdot$ 112 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: Closed-Loop Practicality + MovieLens SNIPS Scores (left) and Training Curves Figure 2 (right).}
+
+\begin{itemize}
+  \item First, live closed-loop RL inside a language model is genuinely practical: we ran sixty-four thousand steps across thirty-two viewer personas at twenty-four steps per second, and never once had to guess a rating.
+  \item Across those same thirty-two personas used for both training and testing, the agent doubled its average session return, stretched session length from 3.7 to 5.5 movies, and cut early abandonment from ninety-three to eighty-two percent.
+  \item Second, on held-out MovieLens logs, our LLM-trained policy scored 0.72 versus 0.58 for the policy trained in our RecSim-style simulator, closing most of the gap from random at 0.49 toward CQL, an offline method trained directly on past logs, at 0.75, though without a compute-matched control, some of that edge may just be extra training.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 5: Are We Competitive Against Classical RecSys? ($\sim$45 seconds $\cdot$ 104 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: Policy vs.\ Rater Distinction (left) and Behavioral/Fidelity Figure 5 (right).}
+
+\begin{itemize}
+  \item So are we competitive with classical recommendation methods? It helps to separate the learned policy from the user simulator itself.
+  \item As a learned policy, we beat the policy trained in our RecSim-style simulator and come close to offline CQL, which trained directly on those static logs while our offline score only tests single-step ratings.
+  \item As a standalone rating predictor, however, the zero-shot language model roughly ties a global mean around 1.17 RMSE and is clearly beaten by per-movie averages at 1.02, per-user averages at 1.07, and matrix factorization at 1.04.
+  \item Still, persona prompting looks promising for matching the overall 1-to-5 star rating distribution across test pairs, cutting the gap between predicted and real distributions roughly by a third, plus a small gain in temporal consistency, though we did not measure individual-level correlation.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 6: What We Failed to Prove \& Diagnostic Lessons ($\sim$42 seconds $\cdot$ 98 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: 3-Panel Benchmark Figure 4 (top) and Honest Boundaries Block (bottom).}
+
+\begin{itemize}
+  \item Equally important is what we did not prove. Our in-simulator wins reflected home-field advantage plus an evaluation that stopped after a fixed total of sessions, which over-counted viewers who quit fast.
+  \item Furthermore, our RecSim-style simulator actually ranked policies closer to held-out MovieLens scores than the language model did, though with only four policies this is suggestive. Combined with a single seed and the fact that the LLM-trained agent got more training updates, careful controls remain essential.
+\end{itemize}
+
+%=============================================================================
+\section*{Slide 7: Research Impact \& 15-Minute Deep Dive ($\sim$42 seconds $\cdot$ 97 words)}
+%=============================================================================
+\noindent\textit{Visual Scaffold: Open Code \& Guardrails (top) and 15-Minute Presentation Pointer (bottom alert).}
+
+\begin{itemize}
+  \item Stepping back, this project shares open code for running live reinforcement learning inside open-weight language models, while pinning down an honest tradeoff: the persona simulator matched the overall rating distribution better, whereas our RecSim-style simulator ranked policies better, showing that lightweight fine-tuning, shared text features, and fixed session quotas are still needed.
+  \item Because a five-minute pitch can only cover the high-level narrative without formal equations or full statistical tables, please tune into the fifteen-minute presentation if you would like to explore the mathematical details and next steps. Thank you.
+\end{itemize}
+
+\end{document}
