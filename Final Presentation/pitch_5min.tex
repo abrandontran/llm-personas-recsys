@@ -38,7 +38,7 @@
     \small
     \begin{itemize}
       \item \textbf{Long-Horizon Control:} RL trades immediate clicks for sustained satisfaction and retention across a \textbf{20-movie session}.
-      \item \textbf{Core Research Question:} Can generative \texttt{Llama-3-8B} viewer personas improve on a \textbf{RecSim-style simulator we built} (matrix factorization $+$ genre-boredom rule)?
+      \item \textbf{Core Research Question:} Can generative \texttt{Llama-3-8B} viewer personas improve on a \textbf{RecSim-style simulator we built} (matrix factorization $+$ exponential genre-satiation decay)?
     \end{itemize}
   \end{alertblock}
 \end{frame}
@@ -94,7 +94,7 @@
       \vspace{0.06cm}
       \textbf{2. Beats RecSim-Trained Policy (MovieLens)}
       \begin{itemize}
-        \item \textbf{SNIPS Score:} \texttt{LLM SAC} ($\mathbf{0.72}$) beat RecSim-trained policy ($0.58$, $p < 0.001$; Random $0.49$, offline \texttt{CQL} $0.75$).
+        \item \textbf{Per-Step SNIPS:} \texttt{LLM SAC} ($\mathbf{0.64}$ traj.\ / $0.72$ glob.) beat RecSim-trained ($0.56$ / $0.58$, $p \le 0.001$; \texttt{CQL} $0.70$ / $0.75$).
         \item Without a compute-matched control, some edge may just be extra training.
       \end{itemize}
     \end{column}
@@ -121,7 +121,7 @@
       \footnotesize
       \textbf{Two Distinct Questions ($27{,}816$ Audit Queries)}
       \begin{itemize}
-        \item \textbf{As a Policy (Competitive):} \texttt{LLM SAC} ($0.72$) beats our RecSim-trained policy ($0.58$) and nears offline \texttt{CQL} ($0.75$), which trained directly on those static logs.
+        \item \textbf{As a Policy (Improves on RecSim):} \texttt{LLM SAC} ($0.72$ glob.) beats our RecSim-trained policy ($0.58$), yet trails offline \texttt{CQL} ($0.75$) and a simple \texttt{SVD-Greedy} heuristic ($0.79$).
         \item \textbf{As a Rater (Not Competitive Yet):} Zero-shot personas ($1.14\text{--}1.22$ RMSE) roughly tie global mean ($1.165$) and lose to \textbf{per-movie averages} ($1.017$), per-user averages ($1.069$), and \textbf{SVD} ($1.036$).
         \item \textbf{Looks Promising:} Cut gap between predicted and real overall rating distributions ($W_1$) to \textbf{0.41} ($0.64$ uncond.) $+$ $+0.01$ temporal consistency, though per-user correlation was not measured.
       \end{itemize}
@@ -148,7 +148,7 @@
     \footnotesize
     \begin{itemize}
       \item \textbf{No Sim-to-Real Proof Yet:} In-simulator wins reflect home-field advantage, and stopping after $96$ total sessions over-counted viewers who quit fast.
-      \item \textbf{Surrogate \& Control Limits:} SNIPS tests single-step rewards, the \textbf{RecSim-style simulator} ranked policies closer to SNIPS ($\rho{=}0.80$ vs.\ $0.40$; suggestive with $n{=}4$), and the LLM agent got more training updates ($1$ seed).
+      \item \textbf{Surrogate \& Control Limits:} SNIPS uses per-step importance weights, the \textbf{RecSim-style simulator} ranked policies closer to SNIPS ($\rho{=}0.80$ vs.\ $0.40$; suggestive with $n{=}4$), and the LLM agent got more training updates ($1$ seed).
     \end{itemize}
   \end{block}
 \end{frame}
@@ -162,8 +162,8 @@
   \begin{block}{What This Study Contributes Beyond One Model}
     \small
     \begin{itemize}
-      \item \textbf{Open Code Blueprint:} Shares open code that eliminates silent LLM rating-extraction collapse, making live continuous RL loops practical on open weights.
-      \item \textbf{Clear Guardrails:} Persona simulation matched the overall 1-to-5 rating distribution better, yet our RecSim-style simulator ranked policies better; next steps need \textbf{LoRA calibration}, \textbf{shared text encoders}, and \textbf{fixed rollout quotas}.
+      \item \textbf{Core Verdict:} Closed-loop RL against live LLM personas is cheap and reliable to run, but zero-shot personas aren't yet accurate enough raters for trained policies to beat simple heuristics.
+      \item \textbf{Clear Guardrails:} Persona simulation matched the overall 1-to-5 rating distribution better ($W_1{=}0.41$), whereas our RecSim-style simulator ranked policies closer; next steps need \textbf{LoRA calibration}, \textbf{shared text encoders}, and \textbf{fixed quotas}.
     \end{itemize}
   \end{block}
 

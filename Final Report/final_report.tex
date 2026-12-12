@@ -7,7 +7,11 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{hyperref}
+\PassOptionsToPackage{hyphens}{url}
 \usepackage{url}
+\makeatletter
+\g@addto@macro{\UrlBreaks}{\do\_\do\.\do\?\do\=\do\-}
+\makeatother
 \usepackage{booktabs}
 \usepackage{amsfonts, amsmath, amssymb, amsthm}
 \usepackage{nicefrac}
@@ -19,29 +23,31 @@
 \usepackage{graphicx}
 
 % Micro-tuned list, equation, and float spacing
-\setlist{leftmargin=1.3em, topsep=1.5pt, itemsep=1.2pt, parsep=0.5pt}
+\setlist{leftmargin=1.3em, topsep=0.8pt, itemsep=0.6pt, parsep=0.2pt}
 \AtBeginDocument{%
-  \setlength{\abovedisplayskip}{3.5pt plus 1pt minus 1pt}%
-  \setlength{\belowdisplayskip}{3.5pt plus 1pt minus 1pt}%
-  \setlength{\textfloatsep}{6.0pt plus 1pt minus 1pt}%
-  \setlength{\intextsep}{5.0pt plus 1pt minus 1pt}%
+  \setlength{\abovedisplayskip}{3.0pt plus 1pt minus 1pt}%
+  \setlength{\belowdisplayskip}{3.0pt plus 1pt minus 1pt}%
+  \setlength{\textfloatsep}{3.8pt plus 1pt minus 1pt}%
+  \setlength{\intextsep}{3.2pt plus 1pt minus 1pt}%
 }
 
-\title{Closed-Loop Reinforcement Learning with Generative LLM Personas: A Feasibility, Logprob-Calibration, and Simulator-Fidelity Study}
+\title{Reinforcement Learning for Recommender Systems via \textit{In Silico} LLM Personas: Feasibility and Simulator Diagnostics}
 
 \author{%
   Brandon Tran \\
   Department of Statistics and Data Science, Yale University \\
   \texttt{brandon.tran@yale.edu} \\
-  \texttt{https://github.com/abrandontran/llm-personas-recsys}
+  \url{https://github.com/abrandontran/llm-personas-recsys} \\
+  {\normalfont Final Presentation: \url{https://tinyurl.com/abrandontran-recsys}}
 }
 
 \begin{document}
 
 \maketitle
+\vspace{-4pt}
 
 \begin{abstract}
-Training Reinforcement Learning (RL) recommender agents against Large Language Model (LLM) user simulators is attractive in principle, yet remains poorly characterized empirically. This study examines the systems feasibility, closed-loop optimization dynamics, and calibration limits of coupling continuous Soft Actor-Critic (SAC) directly to live generative user personas (\texttt{Meta-Llama-3-8B-Instruct}) on the Yale Bouchet HPC cluster. First, we diagnose and resolve a silent token-extraction failure in open-ended vLLM scoring: un-templated prompts caused Llama-3 to allocate its top-5 next-token mass to whitespace and preamble tokens, collapsing rating distributions to a uniform fallback. Wrapping prompts in Llama-3 chat headers with \texttt{/tokenize}-grounded \texttt{logit\_bias} and greedy routing restores five-digit logprob coverage to $99.98\%$ across $64{,}002$ training calls and $99.82\%$ across $27{,}818$ live ablation queries ($0.0\%$ total fallbacks). Second, closed-loop training across $64{,}000$ live vLLM interactions more than doubles single-seed training return from Q1 ($+1.405 \pm 0.120$) to Q4 ($+2.969 \pm 0.182$) while reducing churn from $93.01\%$ to $82.23\%$. Third, multi-pronged evaluation reveals important nuances rather than an unqualified sim-to-real advance: on a held-out MovieLens-1M Self-Normalized Importance Sampling (SNIPS) surrogate, the generative policy outperforms our parametric RecSim baseline ($+0.7213$ vs.\ $+0.5816$, paired bootstrap $p < 0.001$) and recovers $89\%\text{--}91\%$ of the Random-to-CQL gap, yet zero-shot KuaiRec transfer yields a structural null under unaligned SVD coordinates ($p \ge 0.268$), and full persona prompts exhibit a calibration tradeoff: lowering marginal rating Wasserstein distance ($W_1 = 0.413$ vs.\ $0.640$) while scoring worse than a constant global-mean baseline on pointwise RMSE ($1.217$ vs.\ $1.165$).
+Training Reinforcement Learning (RL) recommender policies against Large Language Model (LLM) user simulators is conceptually appealing, yet remains under-characterized empirically. We study the systems feasibility, closed-loop optimization behavior, and fidelity limits of coupling continuous Soft Actor-Critic (SAC) directly to live generative personas (\texttt{Meta-Llama-3-8B-Instruct}) on Yale Bouchet. First, we diagnose and eliminate a silent token-extraction collapse in un-templated vLLM completions where whitespace preambles forced uniform $3.0$-star fallbacks; Llama-3 chat headers, \texttt{/tokenize}-grounded \texttt{logit\_bias}, and pre-flight health checks raise five-digit logprob extraction to $99.98\%$ across $64{,}002$ training calls ($0\%$ fallbacks). Second, warm-started closed-loop RL over $64{,}000$ additional live steps increases single-seed training return non-monotonically from Q1 ($+1.41$) to Q4 ($+2.97$) while lowering churn ($93\%$ to $82\%$). Third, evaluation reveals clear boundaries rather than solved sim-to-real transfer: on a $\gamma{=}0.99$-discounted per-step MovieLens-1M Self-Normalized Importance Sampling (SNIPS) surrogate, \texttt{LLM SAC} attains $+0.72$ global SNIPS ($+0.64$ trajectory mean) versus $+0.58$ ($+0.56$) for our parametric RecSim-style policy without a compute-matched control ($p \le 0.001$ on paired trajectory-mean differences, recovering $67\%\text{--}70\%$ of the Random-to-CQL trajectory gap and $89\%\text{--}91\%$ globally), offline \texttt{Uniform(0.5, 4.5)} rollouts serve as an evaluation pipeline sanity check yielding chance performance ($p = 0.27$), and a $27{,}816$-query audit shows persona conditioning improves marginal rating Wasserstein distance ($0.41$ vs.\ $0.64$) while scoring worse than a constant global mean on pointwise RMSE ($1.22$ vs.\ $1.17$).
 \end{abstract}
 
 % ==============================================================================
@@ -50,9 +56,9 @@ Training Reinforcement Learning (RL) recommender agents against Large Language M
 \section{Introduction and Related Work}
 \label{sec:intro}
 
-Recommender systems operate sequentially: each surfaced item alters immediate user satisfaction, shifts short-term tolerance for repetitive genres, and determines whether the session continues or ends via endogenous churn. Reinforcement Learning (RL) offers a natural framework for long-horizon engagement optimization \cite{ie2019recsim, ie2019slateq}, yet offline RL is bounded by logging support \cite{levine2020offline} while low-rank parametric simulators (\texttt{RecSim} \cite{ie2019recsim}, \texttt{RecSim NG} \cite{mladenov2021recsimng}, and offline-trained transition simulators such as \texttt{KuaiSim} \cite{zhao2023kuaisim}) omit rich semantic item context. Generative user simulators built on instruction-tuned LLMs (including \texttt{Generative Agents} \cite{park2023generative}, \texttt{Agent4Rec} \cite{zhang2024agent4rec}, and \texttt{RecAgent} \cite{wang2024user}) offer semantically grounded feedback, though most prior work evaluates open-loop simulation rather than closed-loop policy optimization.
+Sequential recommendation requires balancing immediate user satisfaction against genre satiation and session abandonment. Reinforcement Learning (RL) models long-horizon retention naturally \cite{ie2019recsim, ie2019slateq}, yet offline RL is constrained by logging support \cite{levine2020offline} and low-rank parametric simulators (\texttt{RecSim} \cite{ie2019recsim}, \texttt{RecSim NG} \cite{mladenov2021recsimng}, \texttt{KuaiSim} \cite{zhao2023kuaisim}) omit semantic context. LLM user simulators (\texttt{Generative Agents} \cite{park2023generative}, \texttt{Agent4Rec} \cite{zhang2024agent4rec}, \texttt{RecAgent} \cite{wang2024user}) provide richer textual reactions, though prior work predominantly studies open-loop evaluation rather than closed-loop continuous control.
 
-Rather than claiming that generative personas solve sim-to-real transfer outright, this study investigates two concrete empirical questions within an academic compute budget: (1) whether single-pass token logprob extraction with vLLM Automatic Prefix Caching (APC) \cite{kwon2023efficient} can support reliable $64{,}000$-step continuous RL training without degrading into degenerate heuristics; and (2) how the resulting policy ($\pi_{\text{LLM}}$) and generative simulator ($\mathcal{M}_{\text{LLM}}$) actually behave on held-out MovieLens-1M trajectories, cross-simulator rollouts, and a large-scale persona conditioning ablation. Full code, Slurm scripts, and test suites are archived at \url{https://github.com/abrandontran/llm-personas-recsys}.
+Rather than claiming solved sim-to-real transfer, this diagnostic study tests two empirical questions under an academic compute allocation: (1) whether constrained single-pass vLLM logprob extraction with Automatic Prefix Caching (APC) \cite{kwon2023efficient} supports $64{,}000$-step closed-loop SAC training without fallback collapse; and (2) how the resulting policy ($\pi_{\text{LLM}}$) and generative simulator ($\mathcal{M}_{\text{LLM}}$) behave on held-out MovieLens-1M SNIPS, cross-simulator rollouts, and a controlled persona-conditioning audit. Code and execution scripts are available at \url{https://github.com/abrandontran/llm-personas-recsys}.
 
 % ==============================================================================
 % SECTION 2: FORMULATION, REPRESENTATIONS, AND BASELINES
@@ -60,101 +66,97 @@ Rather than claiming that generative personas solve sim-to-real transfer outrigh
 \section{Problem Formulation, Representations, and Baselines}
 \label{sec:formulation}
 
-\subsection{Datasets, Splits, and Behavioral Archetypes}
+\subsection{Datasets, Splits, Archetypes, and Latent Embeddings}
 \label{sec:datasets}
 
-We evaluate in-domain learning on \textbf{MovieLens-1M} ($N = 4{,}297$ active users, $M = 3{,}883$ items), splitting each user's chronological interaction stream $60/40$ into a prefix $\mathcal{D}^{\text{init}}$ and a strictly future suffix $\mathcal{D}^{\text{eval}}$. Fitting rank-$32$ Truncated SVD strictly on $\mathcal{D}^{\text{init}}$ yields unit-normalized item embeddings $\bm{e}_i \in \mathbb{R}^{32}$ and user vectors $\bm{u}_u \in \mathbb{R}^{32}$ (validation $\text{RMSE} = 1.0378$ across $379{,}075$ interactions). We also test cross-domain execution on the fully-observed \textbf{KuaiRec} short-video matrix ($1{,}411 \times 3{,}327$, $99.6\%$ density \cite{gao2022kuairec}) using independently fitted rank-$32$ SVD embeddings.
+From the $6{,}040$ users in \textbf{MovieLens-1M}, we retain the $N = 4{,}297$ active users with at least $50$ interactions across $M = 3{,}883$ catalog items ($943{,}471$ ratings total), splitting each user's chronological history $60/40$ into a training prefix $\mathcal{D}^{\text{init}}$ ($564{,}396$ interactions) and strictly future evaluation suffix $\mathcal{D}^{\text{eval}}$ ($379{,}075$ interactions). To embed users and items into $\mathbb{R}^{32}$ (\texttt{src/data/embeddings.py}), we subtract per-user observed training means from $\mathcal{D}^{\text{init}}$ and apply sparse Rank-$32$ Truncated SVD (\texttt{svds}) over observed entries without item bias terms or explicit regularization ($\text{RMSE} = 1.0378$), yielding user vectors $\bm{u}_u \in \mathbb{R}^{32}$ and unit-normalized item vectors $\bm{e}_i \in \mathbb{R}^{32}$. Omitting item-level bias terms helps explain why these SVD factors trail simple item averages on pointwise prediction (Section~\ref{sec:m3_fidelity}). Because sparse \texttt{svds} uses a platform-dependent randomized initial vector without a fixed basis seed, embeddings generated locally ($11/4$) and on Yale Bouchet ($12/2$) span nearly identical subspaces up to orthogonal basis rotation; neural policy weights trained on Bouchet therefore cannot be mixed directly with local embedding files (Appendix~\ref{app:local_snips}).
 
-To capture sequential viewing habits beyond static SVD factors, each training trajectory in $\mathcal{D}^{\text{init}}$ is mapped to a $21$-D empirical behavioral signature:
-\begin{equation}
-    \bm{\phi}(u) = \big[\bm{\mu}_u \in \Delta^{17},\; H_u \in \mathbb{R},\; \lambda_u \in \mathbb{R},\; \rho_u \in \mathbb{R}\big]^\top \in \mathbb{R}^{21},
-\end{equation}
-comprising an $18$-genre affinity simplex $\bm{\mu}_u$, Shannon genre diversity $H_u$, empirical repeat-genre satiation slope $\lambda_u$, and popularity conformity $\rho_u$. Clustering standardized $[\bm{u}_u, \bm{\phi}(u)] \in \mathbb{R}^{53}$ via $k$-means yields $k=32$ medoid archetypes (Figure~\ref{fig:archetypes}). Each archetype receives an empirical quit threshold $\tau_{\text{quit}}(u) \in [1.0, 3.5]$ ($15$th percentile of historical ratings) and a natural-language persona prompt $\psi_u$ listing its top genres, five highest-rated titles, satiation profile, and churn tolerance.
+We map each training trajectory in $\mathcal{D}^{\text{init}}$ to a $21$-D behavioral signature $\bm{\phi}(u) = [\bm{\mu}_u \in \Delta^{17}, H_u, \lambda_u, \rho_u]^\top$ encoding an $18$-genre rating-weighted frequency simplex $\bm{\mu}_u$, Shannon entropy $H_u = -\sum_{g=1}^{18}\mu_{u,g}\log\mu_{u,g}$, repeat-genre satiation slope $\lambda_u$ (pooled OLS rating slope across consecutive same-primary-genre chains with step gap $\le 3$), and popularity conformity $\rho_u$ (Spearman rank correlation between ratings and global item interaction counts). Running $k$-means on standardized $[\bm{u}_u, \bm{\phi}(u)] \in \mathbb{R}^{53}$ yields $k = 32$ clusters; selecting the training user nearest each cluster centroid yields $k = 32$ representative archetype exemplars indexed by $c(u) \in \{0,\dots,31\}$ (Figure~\ref{fig:archetypes}). Each archetype $c$ receives an empirical quit threshold $\tau_{\text{quit}}(c) \in [1.0, 3.5]$ ($15$th percentile of historical ratings) and a structured prompt $\psi_c$ summarizing top genres, five favorite titles, satiation profile, and churn tolerance.
+
+For an evaluation pipeline sanity check, \texttt{download\_and\_load\_kuairec()} also builds a $1{,}411 \times 3{,}327$ matrix (\texttt{kuairec\_matrix.npy}, $99.6\%$ density) shaped after \textbf{KuaiRec} \cite{gao2022kuairec} alongside Rank-$32$ SVD vectors (\texttt{kuairec\_embeddings\_d32.npy}). Because the external KuaiRec CSV was unavailable offline, the loader invoked its deterministic fallback generating i.i.d.\ \texttt{Uniform(0.5, 4.5)} entries ($0.4\%$ zeroed) rather than real \texttt{watch\_ratio} interactions; we retain this purely to verify rollout execution at theoretical chance, as independent noise cannot test cross-catalog transfer.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/final_fig1_archetypes.png}
-    \caption{\textbf{User Behavioral Latent Space ($\mathbb{R}^{53}$) and $k=32$ Archetype Exemplars.} Principal component projection of standardized joint user representations $[\bm{u}_u, \bm{\phi}(u)] \in \mathbb{R}^{53}$ across $N=4{,}297$ MovieLens-1M users, colored by dominant genre with gold stars marking the $k=32$ medoid archetypes (\texttt{A0}--\texttt{A31}).}
+    \includegraphics[width=0.85\linewidth]{figures/final_fig1_archetypes.png}
+    \caption{\textbf{User Behavioral Latent Space ($\mathbb{R}^{53}$) and $k=32$ Archetype Exemplars.} Principal component projection of standardized $[\bm{u}_u, \bm{\phi}(u)]$ across $N=4{,}297$ MovieLens-1M users, colored by dominant genre with gold stars marking the $32$ nearest-centroid exemplar users (\texttt{A0}--\texttt{A31}).}
     \label{fig:archetypes}
 \end{figure}
 
-\subsection{Unified $202$-D Continuous-Action POMDP and Reference Policies}
+\subsection{Unified POMDP, Simulators ($\mathcal{M}_{\text{stat}}$, $\mathcal{M}_{\text{LLM}}$), and Baselines}
 \label{sec:pomdp}
 
-Both our parametric simulator ($\mathcal{M}_{\text{stat}}$, \texttt{ParametricRecSimEnv}) and generative simulator ($\mathcal{M}_{\text{LLM}}$, \texttt{LLMPersonaEnv}) inherit \texttt{RecEnv} (\texttt{src/envs/base\_env.py}) over shared spaces and horizons ($H = 20$, $\gamma = 0.99$):
+Both our parametric simulator ($\mathcal{M}_{\text{stat}}$, \texttt{ParametricRecSimEnv}) and generative simulator ($\mathcal{M}_{\text{LLM}}$, \texttt{LLMPersonaEnv}) instantiate a shared finite-horizon POMDP $(\mathcal{S}, \mathcal{A}, \mathcal{O}, T, \Omega, R, \gamma)$ ($H = 20$, $\gamma = 0.99$):
 \begin{itemize}
-    \item \textbf{Observation Layout ($\bm{o}_t \in \mathbb{R}^{202}$):} Concatenates the $32$-D static user embedding $\bm{u}_u$ in coordinates $[0{:}32]$ with $5$ FIFO history slots ($5 \times 34 = 170$ dimensions, $[32{:}202]$). Each slot $m \in \{1,\dots,5\}$ stores the historical item vector $\bm{e}_{i_{t-m}} \in \mathbb{R}^{32}$, scalar rating $r_{t-m}$, and normalized lag $\Delta t_m = m/5 \in \{0.2, 0.4, 0.6, 0.8, 1.0\}$, zero-padded at cold start.
-    \item \textbf{Cosine MIPS Action Space ($\bm{a}_t \in [-1,1]^{32}$):} Recommends the unconsumed item $i_t = \arg\max_{i \notin \mathcal{H}_t} \frac{\bm{a}_t^\top \bm{e}_i}{\|\bm{a}_t\|_2 \|\bm{e}_i\|_2}$. Because cosine normalization makes the environment transition kernel and true optimal value function $Q^*(s, \bm{a})$ invariant to $\|\bm{a}\|_2$ and piecewise-constant within each item's spherical cone, the target entropy $\bar{\mathcal{H}} = -32.0$ partly regulates radial magnitude; discrete candidate selection (such as \texttt{SlateQ} \cite{ie2019slateq}) is a natural alternative left for future work.
-    \item \textbf{Endogenous Churn and Reward:} Given realized rating $r_t \in \{1,\dots,5\}$ and expected rating $\hat{r}_t$, continuation $c_t = 1$ iff $\hat{r}_t \ge \tau_{\text{quit}}(u)$ and fewer than two consecutive ratings fall at or below $2$; otherwise $c_t = 0$ terminates the session. Reward is $R_t = \operatorname{clip}\!\big((r_t - 3.0)/2.0 + 0.25 c_t,\; -1.0,\; 1.25\big)$.
+    \item \textbf{Latent State ($s_t \in \mathcal{S}$) vs.\ Partial Observation ($\bm{o}_t \in \mathbb{R}^{202}$):} True environment state $s_t = (\bm{u}_u, \bm{w}_t, \mathcal{H}_t, \kappa_t, \tau_{\text{quit}}(c(u)))$ in $\mathcal{M}_{\text{stat}}$ (or replacing $\bm{w}_t$ with persona prompt $\psi_{c(u)}$ in $\mathcal{M}_{\text{LLM}}$) hides the evolving $18$-D genre-satiation vector $\bm{w}_t$, full seen-item set $\mathcal{H}_t$ beyond five steps, consecutive low-rating streak $\kappa_t$, and quit threshold $\tau_{\text{quit}}(c(u))$. The observation emission $\Omega(\bm{o}_t \mid s_t)$ exposes only static $\bm{u}_u \in \mathbb{R}^{32}$ in $[0{:}32]$ concatenated with $5$ FIFO slots ($5 \times 34 = 170$ dims, $[32{:}202]$) storing $(\bm{e}_{i_{t-m}}, r_{t-m}, \Delta t_m = m/5)$, zero-padded at cold start.
+    \item \textbf{Cosine MIPS Action ($\bm{a}_t \in [-1,1]^{32}$):} Selects unseen item $i_t = \arg\max_{i \notin \mathcal{H}_t} \frac{\bm{a}_t^\top \bm{e}_i}{\|\bm{a}_t\|_2 \|\bm{e}_i\|_2}$. Because cosine similarity ignores $\|\bm{a}_t\|_2$, transitions and $Q^*(s,\bm{a})$ are scale-invariant and piecewise-constant on spherical item cones; target entropy $\bar{\mathcal{H}}=-32.0$ partly regulates radial scale, and discrete candidate ranking (e.g., \texttt{SlateQ} \cite{ie2019slateq}) is left for future work.
+    \item \textbf{Endogenous Churn ($\kappa_t$) and Reward ($R_t$):} Given realized rating $r_t$ and expected rating $\hat{r}_t$ (or $\bar{r}_t$ in $\mathcal{M}_{\text{stat}}$), the counter updates as $\kappa_{t+1} = (\kappa_t + 1)\mathbb{I}[r_t \le 2.0]$ and continuation holds ($c_t = 1$) iff $\hat{r}_t \ge \tau_{\text{quit}}(c(u))$ and $\kappa_{t+1} < 2$. Step reward is $R_t = \operatorname{clip}\!\big((r_t - 3.0)/2.0 + 0.25 c_t,\; -1.0,\; 1.25\big)$ (redundant for integer $r_t \in \{1..5\}$; active on continuous $\mathcal{M}_{\text{stat}}$/control ratings).
 \end{itemize}
 
-Using shared architecture defaults ($2$-layer $256$-unit LayerNorm MLPs, $\text{lr} = 3 \times 10^{-4}$, $\gamma = 0.99$, Polyak $\tau = 0.005$; Table~\ref{tab:hparams}), we trained two reference policies under $\text{seed}=42$: \textbf{RecSim SAC} ($\pi_{\text{stat}}$, $50{,}000$ steps in $\mathcal{M}_{\text{stat}}$, $1.0$ gradient update per environment step, buffer $100{,}000$, batch $256$, $\bar{\mathcal{H}}=-32.0$) \cite{haarnoja2018soft} and \textbf{Offline CQL} ($\pi_{\text{CQL}}$, $20{,}000$ AdamW steps on $\mathcal{D}^{\text{init}}$, $\alpha_{\text{CQL}}=1.0$, $10$ random negatives, top-50 cosine slate ranking) \cite{kumar2020conservative}.
+\textbf{Parametric RecSim-Style Simulator ($\mathcal{M}_{\text{stat}}$).} \texttt{ParametricRecSimEnv} maintains a dynamic genre-satiation vector $\bm{w}_t \in \mathbb{R}^{18}$ initialized to the archetype simplex $\bm{\mu}_{c(u)}$ ($\bar{w}_0 = 1/18$). Upon recommending item $i_t$ with multi-hot genre vector $\bm{g}_{i_t} \in \{0,1\}^{18}$, it computes expected rating $\bar{r}_t = 1 + 4\,\sigma\big(\bm{u}_u^\top \bm{e}_{i_t} + 1.5(\bm{w}_t^\top \bm{g}_{i_t} - \bar{w}_0)\big)$, samples $r_t = \operatorname{clip}(\bar{r}_t + \varepsilon_t, 1, 5)$ with $\varepsilon_t \sim \mathcal{N}(0, 0.2^2)$, and decays active genres exponentially: $w_{t+1,g} = w_{t,g}\exp(-0.3\,g_{i_t,g})$.
+
+\textbf{Baselines and Learning Objectives.} Using shared $2$-layer $256$-unit LayerNorm-ReLU MLPs ($\text{seed}=42$; Table~\ref{tab:hparams}), we compare: \textbf{RecSim SAC} ($\pi_{\text{stat}}$, $50{,}000$ scratch steps in $\mathcal{M}_{\text{stat}}$) trained via tanh-Gaussian SAC twin-$Q$ soft Bellman backups ($y = r + \gamma(1-d)(\min_{k=1,2} Q_{\bar{\phi}_k}(o', a') - \alpha \log \pi_\psi(a'|o'))$) with dual entropy tuning toward $\bar{\mathcal{H}}=-32$ \cite{haarnoja2018soft}; \textbf{Offline CQL} ($\pi_{\text{CQL}}$, $20{,}000$ gradient steps on $\mathcal{D}^{\text{init}}$, top-$50$ candidate ranking by $Q_\theta$) minimizing $\alpha_{\text{CQL}}(\mathbb{E}_{o \sim \mathcal{D},\, a \sim \text{Unif}[-1,1]^{32}}[Q_\theta(o,a)] - \mathbb{E}_{(o,a)\sim\mathcal{D}}[Q_\theta(o,a)]) + \frac{1}{2}\text{MSE}_{\text{TD}}$ ($10$ random actions/sample) \cite{kumar2020conservative}; and \textbf{LLM SAC} ($\pi_{\text{LLM}}$, warm-started from $\pi_{\text{stat}}$ plus $64{,}000$ live transitions in $\mathcal{M}_{\text{LLM}}$ at $0.25$ updates/transition, i.e., $16{,}000$ gradient updates).
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Core Training Hyperparameters Across Evaluated RL Agents.} All neural policies share $202$-D observations, $32$-D Cosine MIPS actions, $2$-layer $256$-D LayerNorm-ReLU MLPs, and $\text{seed}=42$. Update ratio denotes gradient updates per environment transition.}
+\caption{\textbf{Core Training Hyperparameters Across Neural Policies.} Shared specs: $202$-D obs, $32$-D Cosine MIPS action, $2$-layer $256$-unit LayerNorm-ReLU MLPs, and $\text{seed}=42$. Note \texttt{LLM SAC} receives $16\text{k}$ gradient updates on top of $\pi_{\text{stat}}$.}
 \label{tab:hparams}
 \small
-\renewcommand{\arraystretch}{1.12}
+\renewcommand{\arraystretch}{1.06}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lccccccc@{}}
 \toprule
-\textbf{Agent} & \textbf{Environment} & \textbf{Steps} & \textbf{Init} & \textbf{LR / Optim.} & \textbf{Batch / Buf.} & \textbf{Reg. / Entropy} & \textbf{Updates/Trans.} \\
+\textbf{Agent} & \textbf{Environment} & \textbf{Env.\ Steps} & \textbf{Init} & \textbf{LR / Optim.} & \textbf{Batch / Buf.} & \textbf{Reg.\ / Entropy} & \textbf{Updates / Trans.} \\
 \midrule
-Offline CQL & Static Logs ($\mathcal{D}^{\text{init}}$) & $20{,}000$ & Scratch & $3\times 10^{-4}$ / AdamW & $256$ / Offline & $\alpha_{\text{CQL}}=1.0$ & $1.0$ (grad steps) \\
-RecSim SAC & $\mathcal{M}_{\text{stat}}$ (1 env) & $50{,}000$ & Scratch & $3\times 10^{-4}$ / Adam & $256$ / $100\text{k}$ & $\bar{\mathcal{H}}=-32.0$ & $1.0$ \\
-LLM SAC & $\mathcal{M}_{\text{LLM}}$ (32 envs) & $64{,}000$ & Warm ($\pi_{\text{stat}}$) & $3\times 10^{-4}$ / Adam & $256$ / $100\text{k}$ & $\bar{\mathcal{H}}=-32.0$ & $0.25$ ($8$ per $32$) \\
+Offline CQL & Static Logs ($\mathcal{D}^{\text{init}}$) & -- ($20\text{k}$ grad) & Scratch & $3{\times}10^{-4}$ / AdamW & $256$ / Offline & $\alpha_{\text{CQL}}=1.0$ & -- \\
+RecSim SAC & $\mathcal{M}_{\text{stat}}$ (1 env) & $50{,}000$ & Scratch & $3{\times}10^{-4}$ / Adam & $256$ / $100\text{k}$ & $\bar{\mathcal{H}}=-32.0$ & $1.0$ \\
+LLM SAC & $\mathcal{M}_{\text{LLM}}$ (32 envs) & $64{,}000$ & Warm ($\pi_{\text{stat}}$) & $3{\times}10^{-4}$ / Adam & $256$ / $100\text{k}$ & $\bar{\mathcal{H}}=-32.0$ & $0.25$ ($8$ per $32$) \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 % ==============================================================================
-% SECTION 3: GENERATIVE SIMULATOR & LOGPROB DIAGNOSTICS
+% SECTION 3: GENERATIVE SIMULATOR & LOGPROB EXTRACTION
 % ==============================================================================
-\section{Generative Simulator ($\mathcal{M}_{\text{LLM}}$) and Closed-Loop Optimization}
+\section{Generative Simulator ($\mathcal{M}_{\text{LLM}}$) and Closed-Loop Training}
 \label{sec:m2}
 
-\subsection{Solving Instruction-Tuned Top-5 Logprob Collapse in vLLM}
+\subsection{Per-Step Prompting and Fixing Silent Top-5 Logprob Collapse}
 \label{sec:vllm_fix}
 
-To avoid $\sim 450\text{ ms}$ autoregressive text generation per step, \texttt{VectorizedPersonaEnv} runs $k=32$ archetype-pinned workers in parallel, issuing one batched \texttt{/v1/completions} request (\texttt{max\_tokens=1}) per step while keeping each archetype's static persona prompt at the prefix for vLLM APC reuse \cite{kwon2023efficient}.
+\texttt{VectorizedPersonaEnv} executes $k=32$ archetype-pinned workers in parallel, issuing batched single-token \texttt{/v1/completions} queries (\texttt{max\_tokens=1}) per step. Each request places the static archetype prompt $\psi_{c(u)}$ in the \texttt{system} block (for vLLM APC KV-cache reuse \cite{kwon2023efficient}) and passes the user's most recent $5$ FIFO recommendations \texttt{(title, integer\_rating/5)} alongside the candidate movie (\texttt{title}, \texttt{genres}, \texttt{year}) in the \texttt{user} block. From the returned five-digit probabilities $\bm{p} \in \Delta^4$, expected rating is $\hat{r}_t = \sum_{j=1}^5 j p_j$ and realized feedback is \textbf{categorically sampled} as $r_t \sim \text{Categorical}(\{1,\dots,5\}, \bm{p})$ (though sharp logprob peaks near $5.0$ or $1.0$ make draws nearly deterministic on clear hits/misses).
 
-During initial cluster testing on \texttt{Meta-Llama-3-8B-Instruct} \cite{dubey2024llama3}, however, un-templated prompts ending in \texttt{``only:''} with \texttt{logprobs=5} and no token constraints failed silently: because Llama-3's BPE tokenizer encodes leading spaces and digits as separate tokens, the model placed its top-5 next-token probability on whitespace or conversational preambles (\texttt{" "}, \texttt{"\textbackslash n"}, \texttt{"I"}). When none of \texttt{\{"1",...,"5"\}} appeared in \texttt{top\_logprobs}, the parser substituted $-20.0$ for all five ratings, returning an invariant uniform distribution $\bm{p} = [0.2]^5$ ($\mathbb{E}[r_t] = 3.0$) regardless of user or movie. In that collapsed regime, fidelity ablations produced identical metrics across all prompts and training stalled around $+0.61$ return.
+Un-templated initial prompts on \texttt{Meta-Llama-3-8B-Instruct} \cite{dubey2024llama3} ending in \texttt{"only:"} with \texttt{logprobs=5} failed silently: Llama-3 allocated its top-$5$ next-token probability to whitespace or preambles (\texttt{" "}, \texttt{"\textbackslash n"}, \texttt{"I"}), missing \texttt{\{"1".."5"\}}, triggering a $-20.0$ uniform fallback ($\bm{p} = [0.2]^5$, $\mathbb{E}[r_t] = 3.0$), and stalling return near $+0.61$. We fixed this pipeline in \texttt{src/envs/llm\_persona\_env.py} via: (1) explicit Llama-3 chat headers (\texttt{<|start\_header\_id|>...\textbackslash n\textbackslash n}) preserving APC prefixes, (2) \texttt{/tokenize}-resolved rating IDs \texttt{[16..20]} with \texttt{logit\_bias=+50.0} and \texttt{logprobs=10} (assigning a $-20.0$ floor on rare missing digits prior to client softmax), and (3) a pre-flight contrastive probe verifying \textit{Toy Story 2} ($\hat{r}=4.9997$) vs.\ \textit{Saw III} ($1.0008$ in training; $1.0006$ in eval/ablation).
 
-We corrected this mechanism in \texttt{src/envs/llm\_persona\_env.py} via four concrete changes:
-\begin{enumerate}
-    \item \textbf{Llama-3 Chat Headers with Prefix Invariance:} Requests use explicit \texttt{<|start\_header\_id|>} system/user/assistant delimiters ending at \texttt{assistant<|end\_header\_id|>\textbackslash n\textbackslash n}, preserving static APC prefixes while omitting duplicate BOS tokens after checking \texttt{/tokenize} (\texttt{include\_bos=False}).
-    \item \textbf{\texttt{/tokenize}-Grounded \texttt{logit\_bias}:} \texttt{VLLMFeedbackProvider} resolves token IDs \texttt{[16, 17, 18, 19, 20]} for \texttt{"1".."5"} via \texttt{POST /tokenize} and passes \texttt{logit\_bias=+50.0} (\texttt{logprobs=10}), preserving exact relative logits over all five scores without dynamic grammar compilation. On the $<0.2\%$ of queries where fewer than all five rating digits appear in the top-$10$ list, \texttt{extract\_logprobs\_with\_diagnostics()} assigns a $-20.0$ logprob floor to any absent digit prior to softmax renormalization.
-    \item \textbf{Greedy Server Routing:} Retaining \texttt{temperature=0.0} routes vLLM V1 through PyTorch greedy sampling instead of FlashInfer stochastic sampling (which failed on Bouchet nodes without \texttt{/usr/local/cuda/bin/nvcc}), while leaving raw \texttt{top\_logprobs} intact for client softmax.
-    \item \textbf{Pre-Flight Contrastive Health Probe:} Before every live job, \texttt{verify\_live\_health()} checks full 5-digit coverage on a liked Animation item (\textit{Toy Story 2}) vs.\ a mismatched Horror item (\textit{Saw III}). On Bouchet, this returned $\mathbb{E}[r_{\text{pos}}] = 4.9997$ vs.\ $\mathbb{E}[r_{\text{neg}}] = 1.0008$ (contrast $+3.9989$). Across $64{,}002$ training calls ($64{,}000$ RL steps $+$ $2$ probe queries), $27{,}818$ ablation calls ($27{,}816 + 2$), and $1{,}474$ cross-simulator evaluation calls, full $5$-digit extraction reached \textbf{$99.98\%$}, \textbf{$99.82\%$}, and \textbf{$99.93\%$} respectively, with \textbf{$0.0\%$ total uniform fallbacks}.
-\end{enumerate}
+\textbf{Interpreting Missing Digits Under \texttt{logit\_bias}.} On Bouchet, $0.02\%\text{--}0.18\%$ of live queries still returned only $4$ of $5$ digits inside \texttt{top\_logprobs} (and \texttt{temperature=0.0} was required for cluster stability; Appendix~\ref{app:vllm_cluster}). Because a uniform $+50$ post-bias logit shift would raise all five digits far above non-digit preambles unless a non-digit raw logit exceeded the lowest rating digit by $>50$ nats, these rare partial-digit cases indicate that our vLLM server returned pre-bias (\texttt{raw}) \texttt{top\_logprobs} while applying \texttt{logit\_bias} during token sampling. Consequently, the jump in five-digit coverage (to \textbf{99.98\%} across $64{,}002$ training calls, \textbf{99.82\%} across $27{,}818$ fidelity calls, and \textbf{99.93\%} across $1{,}474$ eval calls, with \textbf{0.0\% uniform fallbacks}) likely owes primarily to the Llama-3 chat headers and \texttt{logprobs=10} rather than \texttt{logit\_bias} alone; isolating header-only vs.\ header-plus-bias remains to be benchmarked.
 
-\subsection{Live Closed-Loop SAC Training Trajectory on Yale Bouchet}
+\subsection{Live Closed-Loop SAC Training Trajectory ($\text{seed}=42$)}
 \label{sec:m2_training}
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/final_fig2_m2_training_curves.png}
-    \caption{\textbf{Live Closed-Loop SAC Training Curves ($64{,}000$ Constrained vLLM Steps).} (Top Left) Cumulative return across $13{,}391$ episodes reaches $+3.875$ in the final batch. (Top Right) Mean session length grows toward $6.75$ steps. (Bottom Left) Twin critic loss drops from warm-start mismatch ($1{,}247.04$) to $14.48$. (Bottom Right) Entropy temperature $\alpha$ peaks at $0.0351$ near step $25.8\text{k}$ to lift $\mathcal{H}(\pi_\theta)$ back onto $\bar{\mathcal{H}} = -32.0$ ($-32.70$ at step $64\text{k}$).}
+    \includegraphics[width=0.83\linewidth]{figures/final_fig2_m2_training_curves.png}
+    \caption{\textbf{Live Closed-Loop SAC Training Curves ($64{,}000$ Constrained vLLM Steps).} (Top Left) Cumulative episode return across $13{,}391$ episodes reaches $+3.88$ in the final batch. (Top Right) Mean session length reaches $6.75$ steps. (Bottom Left) Twin critic loss drops from warm-start mismatch ($1{,}247.0$) to $14.5$. (Bottom Right) Adaptive $\alpha$ peaks at $0.0351$ near step $25.8\text{k}$ to return entropy toward $\bar{\mathcal{H}} = -32.0$.}
     \label{fig:m2_curves}
 \end{figure}
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/final_fig3_archetype_and_quartiles.png}
-    \caption{\textbf{Archetype Heterogeneity and Quartile Progression ($13{,}391$ Live Episodes).} (Left) Episode return vs.\ quit threshold $\tau_{\text{quit}}(u)$ across all $32$ personas ($r = -0.635$, partly mechanical from $\tau_{\text{quit}}$ entering churn termination). (Right) Quartile means ($95\%$ CI) double in return from Q1 ($+1.405$) to Q4 ($+2.969$) while mean length rises from $3.69$ to $5.54$ steps.}
+    \includegraphics[width=0.88\linewidth]{figures/final_fig3_archetype_and_quartiles.png}
+    \caption{\textbf{Archetype Heterogeneity and Quartile Progression ($13{,}391$ Live Episodes).} (Left) Archetype mean return vs.\ $\tau_{\text{quit}}$ across all $N=32$ personas ($r = -0.635$, $95\%$ Fisher-$z$ CI $[-0.81, -0.37]$; partly mechanical from $\tau_{\text{quit}}$ in the churn rule). (Right) Non-monotone quartile progression ($95\%$ episode-level CIs).}
     \label{fig:m2_archetypes}
 \end{figure}
 
-Warm-started from \texttt{sac\_recsim\_baseline.pt}, \textbf{LLM SAC} executed $64{,}000$ live transitions ($1{,}024$ warmup steps; $0.25$ gradient updates per transition, i.e., $8$ updates per $32$-worker step) across $13{,}391$ episodes in $2{,}664.5\text{ s}$ ($44.4\text{ min}$, $24.0\text{ steps/s}$; Figures~\ref{fig:m2_curves}--\ref{fig:m2_archetypes}, Table~\ref{tab:m2_quartiles}). Initial RecSim weights suffered a critic calibration shock ($\text{critic loss} = 1{,}247.04$ at step $1{,}024$) and collapsed entropy ($\mathcal{H} = -55.86$, hitting $-74.14$ at step $1{,}344$). Automatic entropy tuning raised $\alpha$ from $0.0068$ to $0.0351$ (step $25{,}760$) to restore exploration before annealing to $0.0148$ as $\mathcal{H}$ converged to $-32.70$ and critic loss fell to $14.48$. Unlike the pre-fix uniform run, mean return more than doubled from \textbf{Q1 $+1.405 \pm 0.120$} to \textbf{Q4 $+2.969 \pm 0.182$} (final batch $+3.875$), session length rose from $3.69$ to $5.54$ steps, and churn declined from $93.01\%$ to $82.23\%$. Return correlates negatively with $\tau_{\text{quit}}$ ($r=-0.635$; $r=-0.789$ with length), which is partly mechanical because $\tau_{\text{quit}}$ directly defines step-level termination.
+Warm-started from \texttt{sac\_recsim\_baseline.pt}, \textbf{LLM SAC} collected $1{,}024$ initial transitions using \texttt{Uniform}[-1,1]$^{32}$ actions to seed its fresh $\mathcal{M}_{\text{LLM}}$ replay buffer before starting gradient updates, reaching $64{,}000$ live transitions ($13{,}391$ episodes) in $2{,}664.5\text{ s}$ ($44.4\text{ min}$, $24.0\text{ steps/s}$; Figures~\ref{fig:m2_curves}--\ref{fig:m2_archetypes}, Table~\ref{tab:m2_quartiles}). Initial RecSim weights suffered a critic calibration shock ($\text{loss}=1{,}247.0$) and entropy collapse ($\mathcal{H}=-74.1$ at step $1{,}344$) before automatic entropy tuning ($\alpha$ peaking at $0.0351$, step $25.8\text{k}$) restored $\mathcal{H} = -32.7$ and lowered critic loss to $14.5$.
+
+Training return improved \textbf{non-monotonically}: most gains arrived by Q2 ($+2.782 \pm 0.163$), followed by a statistically separated Q3 dip ($+2.076 \pm 0.158$) during peak $\alpha$ exploration before reaching Q4 ($+2.969 \pm 0.182$, churn falling $93.01\% \to 82.23\%$). Note that Table~\ref{tab:m2_quartiles} CIs treat episodes from a single non-stationary run ($\text{seed}=42$) as i.i.d.\ and thus understate uncertainty. Across $N=32$ archetype means, return correlates with $\tau_{\text{quit}}$ ($r = -0.635$, $95\%$ CI $[-0.81, -0.37]$; $r=-0.789$ with length), which is partly mechanical because $\tau_{\text{quit}}$ enters step-level termination directly.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Closed-Loop Training Quartile Progression Across $13{,}391$ Live vLLM Episodes ($\text{seed}=42$).} Intervals reflect episode-level $\pm 95\%$ CIs ($1.96 \times \text{SE}$) within a single training run.}
+\caption{\textbf{Closed-Loop Training Quartiles ($13{,}391$ Live Episodes, $\text{seed}=42$).} CIs show episode-level $\pm 1.96\times\text{SE}$ within one run. Churn $+$ Truncated exceeds $100\%$ because $32$ episodes (Q1: $10$, Q2: $11$, Q3: $5$, Q4: $6$) failed the continuation check simultaneously on step $20$.}
 \label{tab:m2_quartiles}
 \small
-\renewcommand{\arraystretch}{1.12}
+\renewcommand{\arraystretch}{1.06}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
@@ -177,72 +179,74 @@ Q4 & $45{,}440\text{--}64{,}000$ & $3{,}348$ & $\mathbf{+2.969 \pm 0.182}$ & $\m
 \section{Experimental Evaluation: OPE, Cross-Simulator Behavior, and Fidelity}
 \label{sec:m3}
 
-We evaluate \textbf{Random}, \textbf{Offline CQL}, \textbf{RecSim SAC}, and \textbf{LLM SAC} across held-out MovieLens-1M OPE, zero-shot KuaiRec rollouts, cross-simulator evaluation, and a full-scale live conditioning ablation ($B=1{,}000$ bootstrap resamples). Experimental controls omitted under our cluster allocation are detailed in Section~\ref{sec:limitations}: CIs reflect user, trajectory, or episode resampling under a single training seed ($\text{seed}=42$), and Cluster RL runs did not include a $+64\text{k}$ compute-matched RecSim control or heuristic popularity/SVD-greedy baselines.
+We evaluate \textbf{Random}, \textbf{Offline CQL}, \textbf{RecSim SAC}, and \textbf{LLM SAC} across held-out MovieLens-1M SNIPS, synthetic pipeline-check rollouts, cross-simulator comparisons, and a live $3$-way fidelity audit ($B=1{,}000$ paired two-sided centered bootstrap resamples; minimum resolvable $p \le 0.001$; key control limitations are summarized in Section~\ref{sec:limitations}).
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/final_fig4_transfer_and_kuairec.png}
-    \caption{\textbf{Quantitative Evaluation Benchmarks.} (Left) Held-out MovieLens-1M SNIPS ($300$ trajectories): \textbf{LLM SAC} significantly outperforms \textbf{RecSim SAC} ($p < 0.001$) under both uniform and empirical priors while trailing \textbf{Offline CQL}. (Center) KuaiRec multi-step ($H=20$, $N=1{,}411$): unaligned SVD coordinates yield a structural null across all policies ($p \ge 0.268$). (Right) Cross-simulator returns ($\mathcal{M}_{\text{stat}}$ vs.\ $\mathcal{M}_{\text{LLM}}$), where $\mathcal{M}_{\text{LLM}}$ results reflect completion-order selection bias.}
+    \includegraphics[width=0.88\linewidth]{figures/final_fig4_transfer_and_kuairec.png}
+    \caption{\textbf{Quantitative Evaluation Benchmarks.} (Left) Held-out MovieLens-1M SNIPS ($300$ trajectories): \textbf{LLM SAC} beats \textbf{RecSim SAC} ($p \le 0.001$ on trajectory means) while trailing \textbf{Offline CQL}. (Center) Synthetic \texttt{Uniform(0.5, 4.5)} pipeline check ($H=20$, $N=1{,}411$): policies tie at chance ($24.4\%\text{--}25.0\%$ per-episode hit mean vs.\ $37.0\%\text{--}37.6\%$ step-$0$ chance, $p \ge 0.268$). (Right) Cross-simulator returns ($\mathcal{M}_{\text{stat}}$ vs.\ $\mathcal{M}_{\text{LLM}}$), where $\mathcal{M}_{\text{LLM}}$ reflects async stopping selection bias.}
     \label{fig:m3_transfer}
 \end{figure}
 
 \subsection{Held-Out MovieLens-1M Off-Policy Evaluation (SNIPS)}
 \label{sec:m3_ope}
 
-To evaluate deterministic Cosine-MIPS actors on $300$ held-out $\mathcal{D}^{\text{eval}}$ trajectories where exact logging propensities are unobserved, each policy's continuous action is projected via cosine argmax to its selected unit-norm catalog item embedding $\hat{\bm{a}}_t = \bm{e}_{i_t^\pi}$ ($\|\hat{\bm{a}}_t\|_2 = 1$, removing action-magnitude sensitivity) and converted to a \textbf{stochastic Boltzmann per-step surrogate} over the catalog, $\pi_e(i \mid o_t) = \exp(\langle \hat{\bm{a}}_t, \bm{e}_i \rangle / \tau_\pi) / \sum_j \exp(\langle \hat{\bm{a}}_t, \bm{e}_j \rangle / \tau_\pi)$ at temperature $\tau_\pi = 0.1$. We compute Self-Normalized Importance Sampling (SNIPS, weights clipped at $\rho_{m,t} \le 20.0$) \cite{swaminathan2015batch} under two behavior priors: \textbf{Uniform} ($\pi_b = 1/|\mathcal{I}|$) and smoothed \textbf{Empirical Popularity} ($\pi_b = 0.9 \cdot \text{freq}/\sum\text{freq} + 0.1/|\mathcal{I}|$). Note that SNIPS evaluates this stochastic per-step surrogate on single-step logged rewards rather than the deployed deterministic argmax policy or multi-step retention dynamics the agents were trained for, and sensitivity to $\tau_\pi$ and weight clipping was not swept (policy rankings can shift under sharper or flatter surrogate temperatures). We omit sequential Doubly Robust estimates because pairing our full-horizon CQL $Q$-network baseline ($\sum \gamma^t R_t$) with single-step reward residuals mixes value scales; policy-specific Fitted Q-Evaluation (FQE) is left for future work.
+We sample $M{=}300$ held-out users uniformly without replacement ($\text{seed}=42$) from $\mathcal{D}^{\text{eval}}$ ($26{,}872$ transitions), assigning logged continuation $c_t = 1$ for $t < n_{\text{inter}}-1$ and $c_t = 0$ at the user's final logged step. Each policy's cosine argmax action is projected to its unit item vector $\hat{\bm{a}}_t = \bm{e}_{i_t^\pi}$ ($\|\hat{\bm{a}}_t\|_2=1$) and scored via a stochastic Boltzmann surrogate $\pi_e(i \mid \bm{o}_t) \propto \exp(\langle \hat{\bm{a}}_t, \bm{e}_i \rangle / \tau_\pi)$ at $\tau_\pi = 0.1$, yielding clipped per-step weights $\tilde{\rho}_{m,t} = \min(\pi_e(i_{m,t} \mid \bm{o}_{m,t}) / \pi_b(i_{m,t}),\, 20.0)$ under two priors $\pi_b$: \textbf{Uniform} ($1/|\mathcal{I}|$) and smoothed \textbf{Empirical Popularity} ($0.9\cdot\text{freq}/\sum\text{freq} + 0.1/|\mathcal{I}|$). Using these non-sequential per-step importance ratios rather than full trajectory products, the $\gamma{=}0.99$-discounted global and unweighted trajectory-mean SNIPS estimators \cite{swaminathan2015batch} equal $\hat{V}_{\text{SNIPS}}^{\text{global}} = (\sum_{m,t}\gamma^t\tilde{\rho}_{m,t} R_{m,t})/(\sum_{m,t}\gamma^t\tilde{\rho}_{m,t})$ and $\hat{V}_{\text{SNIPS}}^{\text{traj}} = \frac{1}{M}\sum_{m=1}^M [(\sum_t \gamma^t\tilde{\rho}_{m,t} R_{m,t})/(\sum_t\gamma^t\tilde{\rho}_{m,t})]$.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Held-Out MovieLens-1M SNIPS ($300$ Trajectories) and Zero-Shot KuaiRec Transfer ($N=1{,}411$, $H=20$).} Paired bootstrap $p$-values compare per-trajectory SNIPS and KuaiRec outcomes across $B=1{,}000$ resamples. KuaiRec hit rate is the fraction of recommended steps with ground-truth rating $r_t \ge 3.0$.}
+\caption{\textbf{MovieLens-1M SNIPS ($300$ Trajectories) and Synthetic Pipeline-Check Rollouts ($N=1{,}411$, $H=20$).} Two-sided centered paired bootstrap $p$-values compare trajectory-level outcomes ($B=1{,}000$; minimum resolvable $p \le 0.001$). Pipeline check evaluates synthetic \texttt{Uniform(0.5, 4.5)} scores ($r \ge 3.0$ hit, $\tau_{\text{quit}}=2.0$); multi-step Hit Rate averages unweighted per-episode $\text{hits}/\text{steps\_taken}$ under churn (step-$0$ chance is $37.0\%\text{--}37.6\%$).}
 \label{tab:ope_kuairec}
 \small
-\renewcommand{\arraystretch}{1.12}
+\renewcommand{\arraystretch}{1.06}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
-\textbf{Policy} & \multicolumn{2}{c}{\textbf{MovieLens SNIPS (Uniform)}} & \multicolumn{2}{c}{\textbf{MovieLens SNIPS (Empirical)}} & \multicolumn{2}{c}{\textbf{KuaiRec Multi-Step ($H=20$)}} \\
+\textbf{Policy} & \multicolumn{2}{c}{\textbf{MovieLens SNIPS (Uniform)}} & \multicolumn{2}{c}{\textbf{MovieLens SNIPS (Empirical)}} & \multicolumn{2}{c}{\textbf{Synthetic Check ($H=20$)}} \\
 \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
-& \textbf{Global} $\uparrow$ & \textbf{Traj. Mean} ($95\%$ CI) & \textbf{Global} $\uparrow$ & \textbf{Traj. Mean} ($95\%$ CI) & \textbf{Mean Return} ($95\%$ CI) $\uparrow$ & \textbf{Hit Rate} $\uparrow$ \\
+& \textbf{Global} $\uparrow$ & \textbf{Traj.\ Mean} ($95\%$ CI) & \textbf{Global} $\uparrow$ & \textbf{Traj.\ Mean} ($95\%$ CI) & \textbf{Mean Return} ($95\%$ CI) $\uparrow$ & \textbf{Hit Rate} $\uparrow$ \\
 \midrule
-Random & $+0.4881$ & $+0.5213\;[0.483, 0.562]$ & $+0.3873$ & $+0.4579\;[0.418, 0.499]$ & $-0.2276\;[-0.273,-0.179]$ & $24.54\%$ \\
-Offline CQL & $\mathbf{+0.7502}$ & $\mathbf{+0.6995}\;[0.667, 0.730]$ & $\mathbf{+0.6974}$ & $\mathbf{+0.6529}\;[0.616, 0.687]$ & $\mathbf{-0.1854}\;[-0.239,-0.137]$ & $24.93\%$ \\
-RecSim SAC & $+0.5816$ & $+0.5550\;[0.519, 0.589]$ & $+0.5014$ & $+0.5051\;[0.466, 0.539]$ & $-0.1976\;[-0.247,-0.149]$ & $24.38\%$ \\
-LLM SAC & $+0.7213$ & $+0.6400\;[0.605, 0.671]$ & $+0.6709$ & $+0.5935\;[0.555, 0.627]$ & $-0.1865\;[-0.240,-0.127]$ & $\mathbf{24.96\%}$ \\
+Random & $+0.488$ & $+0.521\;[0.483, 0.562]$ & $+0.387$ & $+0.458\;[0.418, 0.499]$ & $-0.228\;[-0.273,-0.179]$ & $24.5\%$ \\
+Offline CQL & $\mathbf{+0.750}$ & $\mathbf{+0.700}\;[0.667, 0.730]$ & $\mathbf{+0.697}$ & $\mathbf{+0.653}\;[0.616, 0.687]$ & $-0.185\;[-0.239,-0.137]$ & $24.9\%$ \\
+RecSim SAC & $+0.582$ & $+0.555\;[0.519, 0.589]$ & $+0.501$ & $+0.505\;[0.466, 0.539]$ & $-0.198\;[-0.247,-0.149]$ & $24.4\%$ \\
+LLM SAC & $+0.721$ & $+0.640\;[0.605, 0.671]$ & $+0.671$ & $+0.594\;[0.555, 0.627]$ & $-0.187\;[-0.240,-0.127]$ & $25.0\%$ \\
 \midrule
-\textit{LLM vs.\ RecSim ($p$)} & -- & $+0.0850$ ($p < 0.001$) & -- & $+0.0884$ ($p < 0.001$) & $+0.0111$ ($p = 0.752$) & $+0.58\%$ ($0.561$) \\
-\textit{LLM vs.\ CQL ($p$)} & -- & $-0.0596$ ($p < 0.001$) & -- & $-0.0594$ ($p < 0.001$) & $-0.0012$ ($p = 0.975$) & $+0.03\%$ ($0.985$) \\
+\textit{LLM vs.\ RecSim ($p$)} & -- & $+0.085$ ($p \le 0.001$) & -- & $+0.088$ ($p \le 0.001$) & $+0.011$ ($p = 0.752$) & $+0.6\%$ ($0.561$) \\
+\textit{LLM vs.\ CQL ($p$)} & -- & $-0.060$ ($p \le 0.001$) & -- & $-0.059$ ($p \le 0.001$) & $-0.001$ ($p = 0.975$) & $+0.0\%$ ($0.985$) \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-Table~\ref{tab:ope_kuairec} and Figure~\ref{fig:m3_transfer} (left) show that \textbf{LLM SAC} achieves $+0.7213$ global SNIPS (uniform) and $+0.6709$ (empirical), recovering $89\%$ and $91\%$ of the Random-to-CQL global SNIPS gap and outperforming \textbf{RecSim SAC} ($+0.5816$ / $+0.5014$; paired per-trajectory differences $+0.0850$ and $+0.0884$, both $p < 0.001$) while remaining below \textbf{Offline CQL} ($+0.7502$ / $+0.6974$).
+In Table~\ref{tab:ope_kuairec}, \textbf{LLM SAC} achieves $+0.640$ (uniform) and $+0.594$ (empirical) trajectory-mean SNIPS, outperforming \textbf{RecSim SAC} ($+0.555$ / $+0.505$; paired $p \le 0.001$), and reaches $+0.721$ / $+0.671$ global SNIPS. Gap recovery from Random to CQL depends on aggregation: \textbf{67\%--70\%} on unweighted trajectory means vs.\ \textbf{89\%--91\%} globally, reflecting that longer trajectories with larger total importance weight carry disproportionate weight in the global SNIPS ratio.
 
-\subsection{Zero-Shot Counterfactual Transfer on KuaiRec: A Structural Null}
+\textbf{Critical SNIPS Caveats and Popularity Check.} First, MovieLens ratings are Missing-Not-At-Random (MNAR), and neither uniform nor smoothed popularity is the true logging propensity, making SNIPS a $\gamma{=}0.99$-discounted similarity-weighted average of per-step logged rewards rather than a test of deterministic argmax rollouts or retention. Second, \textbf{Offline CQL} trained directly on MovieLens logs ($\mathcal{D}^{\text{init}}$), giving it an in-distribution advantage on log-based OPE. Third, sequential Doubly Robust was omitted because pairing full-horizon CQL $Q$-values with per-step reward residuals mixed value scales; FQE is left for future work. Local CPU sensitivity sweeps over the exact $26{,}872$ steps (Appendix~\ref{app:local_snips}) show Effective Sample Size (ESS) is $5\%\text{--}9\%$ at $\tau_\pi=0.1$ ($<0.8\%$ weights clipped at $20.0$) and rises to $42\%\text{--}92\%$ at $\tau_\pi \in \{0.25, 0.5\}$, with local \texttt{SVD-Greedy} ($+0.786$) and \texttt{Popularity} ($+0.668$) outperforming or matching the RL policies on per-step logged rewards. Testing Bouchet's \texttt{sac\_llm\_persona.pt} weights at cold start across all $32$ archetypes yields $29/32$ distinct items (mean pairwise action cosine $0.159$; $0.388$ across the $300$ eval users), indicating state-dependent personalization rather than collapse onto a single popular film, though item-quality priors may still contribute.
+
+\subsection{Pipeline Sanity Check on a Synthetic Rating Matrix}
 \label{sec:m3_kuairec}
 
-Across $20$-step KuaiRec rollouts ($N=1{,}411$ users; Table~\ref{tab:ope_kuairec}, Figure~\ref{fig:m3_transfer} center), where KuaiRec \textbf{hit rate} measures the fraction of recommended steps achieving observed ground-truth rating $r_t \ge 3.0$, all policies perform near chance: \textbf{LLM SAC} hits $24.96\%$ ($-0.1865$ return) vs.\ $24.54\%$ ($-0.2276$) for \textbf{Random} ($p = 0.268$), $24.93\%$ for \textbf{Offline CQL} ($p = 0.975$), and $24.38\%$ for \textbf{RecSim SAC} ($p = 0.752$). This is a structural null by construction: MovieLens-1M and KuaiRec SVD latent spaces were fitted independently without aligned basis coordinates, so an action vector learned in MovieLens coordinates does not point to meaningful KuaiRec items regardless of text training. Testing true cross-domain transfer requires shared semantic item encoders rather than unaligned matrix factorization.
+Evaluating the four policies over $20$-step rollouts on the synthetic \texttt{Uniform(0.5, 4.5)} matrix ($N=1{,}411$, $\tau_{\text{quit}}=2.0$) yields unweighted per-episode hit rates ($\text{hits}/\text{steps\_taken}$ for $r_t \ge 3.0$) matching chance: $24.5\%$ (\textbf{Random}) vs.\ $25.0\%$ (\textbf{LLM SAC}, $p = 0.268$), $24.9\%$ (\textbf{CQL}), and $24.4\%$ (\textbf{RecSim SAC}). At step $0$, observed hit rates sit directly at theoretical $\frac{4.5-3.0}{4.5-0.5}\times 0.996 = 37.35\%$ ($37.0\%\text{--}37.6\%$ across policies); under $H=20$ stopping ($\tau_{\text{quit}}=2.0$ or two consecutive $r_t \le 2.0$), $\sim 37.6\%$ of runs terminate on step $1$ ($0/1$ hits) and every churned run terminates on a non-hit step, pulling the unweighted per-user average $\text{hits}/\text{steps\_taken}$ down to $\sim 24.5\%$. Because no policy can exceed chance on independent uniform draws regardless of coordinate alignment, this test serves strictly as an end-to-end rollout pipeline sanity check rather than an empirical test of SVD rotation or shared text encoders (which remain required for genuine cross-corpus evaluation).
 
-\subsection{Cross-Simulator Evaluation, Selection Bias, and Policy Ranking}
+\subsection{Cross-Simulator Behavior, Selection Bias, and Policy Ranking}
 \label{sec:m3_cross}
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Cross-Simulator Evaluation ($\mathcal{M}_{\text{stat}}$ vs.\ Live $\mathcal{M}_{\text{LLM}}$, $96$ Episodes per Policy).} Note that $\mathcal{M}_{\text{LLM}}$ values stop asynchronously at $96$ total completed episodes across $32$ parallel workers, creating a completion-order selection bias toward fast-churning archetypes and dropping slow unfinished episodes unequally across policies.}
+\caption{\textbf{Cross-Simulator Evaluation ($\mathcal{M}_{\text{stat}}$ vs.\ Live $\mathcal{M}_{\text{LLM}}$, $96$ Completed Episodes per Policy).} In $\mathcal{M}_{\text{LLM}}$, \textbf{Return} and \textbf{Length} average the $96$ completed (mostly short-churning) episodes, whereas \textbf{Step Rating$^\ast$} pools all $1{,}472$ worker steps executed across $32$ workers—including $760$ continuing unfinished slow-worker steps whose higher ratings are implied by comparing \textbf{Step Rating$^\ast$} ($3.03\text{--}3.65$) against completed-episode implied means ($2.86\text{--}3.30$).}
 \label{tab:cross_sim}
 \small
-\renewcommand{\arraystretch}{1.12}
+\renewcommand{\arraystretch}{1.06}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lccccccc@{}}
 \toprule
 \textbf{Policy} & \multicolumn{2}{c}{\textbf{Parametric Sim ($\mathcal{M}_{\text{stat}}$)}} & \multicolumn{5}{c}{\textbf{Live Generative Sim ($\mathcal{M}_{\text{LLM}}$, Async $96$ Eps)}} \\
 \cmidrule(lr){2-3} \cmidrule(lr){4-8}
-& \textbf{Return} & \textbf{Length} & \textbf{Return} ($95\%$ CI) & \textbf{Length} & \textbf{Mean Rating} & \textbf{Genre Entropy} & \textbf{Repeat \%} \\
+& \textbf{Return} & \textbf{Length} & \textbf{Return} ($95\%$ CI) & \textbf{Length} & \textbf{Step Rating$^\ast$} & \textbf{Entropy (nats)} & \textbf{Repeat \%} \\
 \midrule
-Random & $+2.4794$ & $9.38$ & $+0.0547\;[-0.081, +0.193]$ & $1.70$ & $3.035$ & $0.776$ & $20.90\%$ \\
-Offline CQL & $\mathbf{+8.1915}$ & $\mathbf{14.93}$ & $+0.0651\;[-0.122, +0.305]$ & $1.47$ & $3.385$ & $0.469$ & $46.67\%$ \\
-RecSim SAC & $+5.4571$ & $12.26$ & $+0.1562\;[-0.018, +0.344]$ & $1.71$ & $3.090$ & $\mathbf{1.023}$ & $\mathbf{16.18\%}$ \\
-LLM SAC & $+3.8259$ & $10.83$ & $\mathbf{+0.7682}\;[+0.232, +1.500]$ & $\mathbf{2.54}$ & $\mathbf{3.655}$ & $0.878$ & $44.59\%$ \\
+Random & $+2.48$ & $9.38$ & $+0.055\;[-0.081, +0.193]$ & $1.70$ & $3.035$ & $0.776$ & $20.9\%$ \\
+Offline CQL & $\mathbf{+8.19}$ & $\mathbf{14.93}$ & $+0.065\;[-0.122, +0.305]$ & $1.47$ & $3.385$ & $0.469$ & $46.7\%$ \\
+RecSim SAC & $+5.46$ & $12.26$ & $+0.156\;[-0.018, +0.344]$ & $1.71$ & $3.090$ & $\mathbf{1.023}$ & $\mathbf{16.2\%}$ \\
+LLM SAC & $+3.83$ & $10.83$ & $\mathbf{+0.768}\;[+0.232, +1.500]$ & $\mathbf{2.54}$ & $\mathbf{3.655}$ & $0.878$ & $44.6\%$ \\
 \bottomrule
 \end{tabular}%
 }
@@ -250,53 +254,52 @@ LLM SAC & $+3.8259$ & $10.83$ & $\mathbf{+0.7682}\;[+0.232, +1.500]$ & $\mathbf{
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/final_fig5_behavioral_and_fidelity.png}
-    \caption{\textbf{Behavioral Dynamics in $\mathcal{M}_{\text{LLM}}$ and Live 3-Way Persona Fidelity ($27{,}816$ Queries).} (Left) \textbf{RecSim SAC} maximizes entropy ($1.023$, $16.2\%$ repeats), \textbf{Offline CQL} stays narrow ($0.469$ entropy), and \textbf{LLM SAC} balances variety ($0.878$) with focused genre repetition ($44.6\%$). (Right) Persona conditioning lowers marginal $W_1$ ($0.413$ vs.\ $0.640$) while increasing pointwise RMSE ($1.217$ vs.\ $1.138$).}
+    \includegraphics[width=0.82\linewidth]{figures/final_fig5_behavioral_and_fidelity.png}
+    \caption{\textbf{Behavioral Dynamics in $\mathcal{M}_{\text{LLM}}$ and Live 3-Way Persona Fidelity ($27{,}816$ Queries).} (Left) Genre entropy (nats) vs.\ consecutive repeat rate under short ($1.5\text{--}2.5$ step) async sessions. (Right) Persona conditioning lowers marginal $W_1$ ($0.413$ vs.\ $0.640$) while increasing pointwise RMSE ($1.217$ vs.\ $1.138$).}
     \label{fig:m3_behavioral}
 \end{figure}
 
-Table~\ref{tab:cross_sim} and Figure~\ref{fig:m3_behavioral} (left) contrast execution across $\mathcal{M}_{\text{stat}}$ and $\mathcal{M}_{\text{LLM}}$:
+Table~\ref{tab:cross_sim} and Figure~\ref{fig:m3_behavioral} (left) highlight four concrete findings across simulators:
 \begin{itemize}
-    \item \textbf{Completion-Order Selection Bias and Specialization in $\mathcal{M}_{\text{LLM}}$:} While \textbf{LLM SAC} records higher mean return ($+0.7682$, $95\%$ CI $[0.2316, 1.5000]$) than \textbf{RecSim SAC} ($+0.1562$, $[-0.0183, 0.3438]$) inside $\mathcal{M}_{\text{LLM}}$, two methodological factors limit this comparison. First, \textbf{LLM SAC} was trained directly inside $\mathcal{M}_{\text{LLM}}$, making this in-simulator specialization rather than sim-to-real transfer. Second, \texttt{rollout\_llm\_env\_episodes} terminates asynchronously once $96$ total episodes complete across all $32$ parallel workers rather than enforcing a fixed $3$-episode quota per archetype. Fast-churning strict personas complete multiple $1\text{--}2$ step episodes before slow personas finish one $20$-step rollout, and any policy sustaining longer sessions leaves more unfinished slow rollouts dropped when the $96$th episode finishes. Because per-episode archetype identifiers were not saved in the evaluation JSON, means, lengths, CIs, and policy differences in Table~\ref{tab:cross_sim} must be treated as partly completion-order sampling artifacts rather than balanced archetype averages. This selection bias (alongside possibly switching from stochastic training exploration to deterministic \texttt{evaluate=True}, though stochastic evaluation was not run as a control) also accounts for why Table~\ref{tab:cross_sim} ($+0.7682$, $2.54$ steps) lies well below Q4 training ($+2.969$, $5.54$ steps).
-    \item \textbf{Policy Rank Correlation and Two Distinct $W_1$ Measures:} Comparing simulator policy rankings across $n=4$ models against held-out MovieLens SNIPS ($\text{CQL} > \text{LLM} > \text{RecSim} > \text{Random}$) yields Spearman $\rho = 0.80$ for $\mathcal{M}_{\text{stat}}$ vs.\ $\rho = 0.40$ for $\mathcal{M}_{\text{LLM}}$ (because $\mathcal{M}_{\text{LLM}}$ ranks both \textbf{LLM SAC} and \textbf{RecSim SAC} above \textbf{Offline CQL}). With $n=4$, these rank correlations are purely suggestive. We also distinguish two rating Wasserstein metrics: the \textit{rollout-based} $W_1$ across all simulated interactions ($0.2189$ in $\mathcal{M}_{\text{LLM}}$ vs.\ $0.5313$ in $\mathcal{M}_{\text{stat}}$; genre $D_{\text{JS}} = 0.1433$ vs.\ $0.1260$) conflates simulator rating calibration with which catalog items each policy selects, whereas the \textit{fidelity-ablation} $W_1$ ($0.413$ vs.\ $0.640$, Table~\ref{tab:fidelity}) evaluates fixed held-out $\mathcal{D}^{\text{eval}}$ user-item pairs directly.
-    \item \textbf{Behavioral Spectrum:} Inside $\mathcal{M}_{\text{LLM}}$, \textbf{RecSim SAC} explores broadly across genres (entropy $1.0229$, $16.18\%$ repeats) due to its RecSim linear satiation penalty, \textbf{Offline CQL} stays narrow ($0.4686$ entropy, $46.67\%$ repeats), and \textbf{LLM SAC} balances breadth ($3.25$ unique genres, $0.8783$ entropy) with higher genre commitment ($44.59\%$ repeats).
+    \item \textbf{Quantified Async Selection Bias and Specialization:} Because \texttt{rollout\_llm\_env\_episodes} halted once $96$ total episodes completed across $32$ workers, fast-churning strict personas finished multiple $1\text{--}2$ step episodes while slower sessions stayed incomplete and were omitted from returns. Summing completed steps across all four policies gives only $163 + 141 + 164 + 244 = \mathbf{712}$ of $1{,}474$ total calls ($1{,}472$ rollout queries $+$ $2$ probes), meaning \textbf{760 steps ($51.6\%$)} belonged to unfinished sessions. Dropping those sessions \textbf{deflates} completed-episode Return (e.g., CQL $+0.065$, implied rating $2.929$), whereas \textbf{Step Rating$^\ast$} pools all $1{,}472$ steps—yielding higher means ($3.035\text{--}3.655$ vs.\ $2.859\text{--}3.295$ implied on completed episodes). Combined with deterministic \texttt{evaluate=True} (untested separately), this selection bias and in-simulator specialization may partly explain why Table~\ref{tab:cross_sim} returns trail Q4 training ($+2.97$).
+    \item \textbf{Weak RecSim Baseline in $\mathcal{M}_{\text{stat}}$:} Notice \textbf{Offline CQL} outperforms \textbf{RecSim SAC} even inside $\mathcal{M}_{\text{stat}}$ ($+8.19$ vs.\ $+5.46$), RecSim SAC's own training simulator.
+    \item \textbf{Policy Rank Order ($n=4$) and Rollout $W_1$:} Comparing simulator rankings against MovieLens SNIPS gives $\rho = 0.80$ for $\mathcal{M}_{\text{stat}}$ vs.\ $\rho = 0.40$ for $\mathcal{M}_{\text{LLM}}$; however, at $n=4$ even $\rho=0.80$ has exact one-sided permutation $p = 4/24 \approx 0.17$ and three $\mathcal{M}_{\text{LLM}}$ CIs overlap almost entirely, making rankings noisy and purely suggestive. Similarly, rollout-based $W_1$ ($0.219$ in $\mathcal{M}_{\text{LLM}}$ vs.\ $0.531$ in $\mathcal{M}_{\text{stat}}$) conflates simulator calibration with item selection, whereas Table~\ref{tab:fidelity} evaluates fixed held-out pairs.
+    \item \textbf{Length Confounding in Behavioral Metrics:} With mean lengths of $1.47\text{--}2.54$ steps, genre entropy (in nats; mean unique genres: $2.67$ Random, $1.89$ CQL, $3.25$ RecSim, $3.25$ LLM) and repeat rates are mechanically constrained by session length (\texttt{CQL} has lowest entropy at $1.47$ steps; \texttt{LLM SAC} longest at $2.54$ steps).
 \end{itemize}
 
 \subsection{Live 3-Way Persona Fidelity Conditioning Tradeoff}
 \label{sec:m3_fidelity}
 
+We sample $100$ evaluation users ($\ge 15$ held-out items; $9{,}272$ pairs) uniformly w/o replacement ($\text{seed}=42$) and query Llama-3 across $27{,}816$ live calls. Under \textbf{Full Persona} ($\psi_u$), each user is matched by $\bm{u}_u$ cosine similarity to their closest of the $32$ archetype prompts alongside their last $5$ real training ratings; \textbf{Generic} uses a mainstream-viewer prompt without history, and \textbf{Unconditioned} omits system prompts. Ranking uses \texttt{NDCG@10} with exponential gain $(2^{r_i}-1)/\log_2(\text{rank}_i+1)$. \textbf{Temporal Consistency} measures cosine similarity between rating-weighted $18$-genre vectors across the first and second halves of each user's held-out stream.
+
 \begin{table}[t]
 \centering
-\caption{\textbf{Full-Scale Live 3-Way Fidelity Benchmark and Reference Baselines ($100$ Users, $9{,}272$ Held-Out Pairs, Rating Std $1.154$).} Reference baselines are recomputed on the exact same $100$ evaluation users with $B=1{,}000$ bootstrap resamples. \texttt{NDCG@10} for constant predictors (\texttt{Global Mean}, \texttt{User Mean}) reflects arbitrary dataset tie order ($0.500$).}
+\caption{\textbf{Live 3-Way Fidelity Audit vs.\ Classical Predictors ($100$ Users, $9{,}272$ Pairs, Std $1.154$).} Same-user baselines ($B{=}1{,}000$ user-clustered bootstrap; constant predictors tie \texttt{NDCG@10} at $0.500$).}
 \label{tab:fidelity}
 \small
-\renewcommand{\arraystretch}{1.12}
+\renewcommand{\arraystretch}{1.01}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 \textbf{Predictor / Regime} & \textbf{Global RMSE} $\downarrow$ & \textbf{User Mean RMSE} ($95\%$ CI) $\downarrow$ & \textbf{NDCG@10} ($95\%$ CI) $\uparrow$ & \textbf{Genre $D_{\text{JS}}$} $\downarrow$ & \textbf{Rating $W_1$} $\downarrow$ & \textbf{Temp.\ Consist.} $\uparrow$ \\
 \midrule
-Global Train Mean ($3.643$) & $1.165$ & $1.0856\;[1.031, 1.151]$ & $0.500\;[0.463, 0.537]$ & $0.022$ & $0.947$ & $0.756\;[0.713, 0.797]$ \\
-User Train Mean & $1.069$ & $1.0226\;[0.971, 1.075]$ & $0.500\;[0.463, 0.537]$ & $0.020$ & $0.526$ & $0.756\;[0.713, 0.797]$ \\
-Item Train Mean & $\mathbf{1.017}$ & $\mathbf{0.9812}\;[0.932, 1.034]$ & $\mathbf{0.719}\;[0.692, 0.748]$ & $\mathbf{0.007}$ & $0.514$ & $0.755\;[0.712, 0.796]$ \\
-SVD (Rank-$32$) & $1.036$ & $0.9959\;[0.946, 1.048]$ & $0.700\;[0.667, 0.731]$ & $0.018$ & $0.526$ & $0.757\;[0.713, 0.797]$ \\
+Global Train Mean ($3.643$) & $1.165$ & $1.086\;[1.031, 1.151]$ & $0.500\;[0.463, 0.537]$ & $0.022$ & $0.947$ & $0.756\;[0.713, 0.797]$ \\
+User Train Mean & $1.069$ & $1.023\;[0.971, 1.075]$ & $0.500\;[0.463, 0.537]$ & $0.020$ & $0.526$ & $0.756\;[0.713, 0.797]$ \\
+Item Train Mean & $\mathbf{1.017}$ & $\mathbf{0.981}\;[0.932, 1.034]$ & $\mathbf{0.719}\;[0.692, 0.748]$ & $\mathbf{0.007}$ & $0.514$ & $0.755\;[0.712, 0.796]$ \\
+SVD (Rank-$32$) & $1.036$ & $0.996\;[0.946, 1.048]$ & $0.700\;[0.667, 0.731]$ & $0.018$ & $0.526$ & $0.757\;[0.713, 0.797]$ \\
 \midrule
-Full Persona ($\psi_u$) & $1.217$ & $1.1768\;[1.128, 1.231]$ & $0.638\;[0.609, 0.666]$ & $0.037$ & $\mathbf{0.413}$ & $\mathbf{0.767}\;[0.726, 0.805]$ \\
-Generic ($\psi_{\text{generic}}$) & $1.163$ & $1.0785\;[1.018, 1.148]$ & $0.660\;[0.628, 0.692]$ & $0.019$ & $0.600$ & $0.757\;[0.714, 0.797]$ \\
-Unconditioned ($\psi_\emptyset$) & $1.138$ & $1.0506\;[0.990, 1.121]$ & $0.672\;[0.639, 0.701]$ & $0.016$ & $0.640$ & $0.757\;[0.713, 0.797]$ \\
+Full Persona ($\psi_u$) & $1.217$ & $1.177\;[1.128, 1.231]$ & $0.638\;[0.609, 0.666]$ & $0.037$ & $\mathbf{0.413}$ & $\mathbf{0.767}\;[0.726, 0.805]$ \\
+Generic ($\psi_{\text{generic}}$) & $1.163$ & $1.079\;[1.018, 1.148]$ & $0.660\;[0.628, 0.692]$ & $0.019$ & $0.600$ & $0.757\;[0.714, 0.797]$ \\
+Unconditioned ($\psi_\emptyset$) & $1.138$ & $1.051\;[0.990, 1.121]$ & $0.672\;[0.639, 0.701]$ & $0.016$ & $0.640$ & $0.757\;[0.713, 0.797]$ \\
 \midrule
-\textit{$\psi_u$ vs.\ $\psi_\emptyset$ ($p$)} & -- & $+0.1262$ ($p = 0.001$) & $-0.0336$ ($p = 0.020$) & -- & $-0.227$ & $+0.0101$ ($p < 0.001$) \\
-\textit{$\psi_u$ vs.\ $\psi_{\text{gen}}$ ($p$)} & -- & $+0.0982$ ($p = 0.003$) & $-0.0223$ ($p = 0.100$) & -- & $-0.187$ & $+0.0097$ ($p < 0.001$) \\
+\textit{$\psi_u$ vs.\ $\psi_\emptyset$ ($p$)} & -- & $+0.126$ ($p = 0.001$) & $-0.034$ ($p = 0.020$) & -- & $-0.227$ & $+0.010$ ($p \le 0.001$) \\
+\textit{$\psi_u$ vs.\ $\psi_{\text{gen}}$ ($p$)} & -- & $+0.098$ ($p = 0.003$) & $-0.022$ ($p = 0.100$) & -- & $-0.187$ & $+0.010$ ($p \le 0.001$) \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-Table~\ref{tab:fidelity} compares all three live LLM regimes ($27{,}816$ queries over $9{,}272$ evaluation pairs) directly against classical predictors recomputed on the exact same $100$ held-out users:
-\begin{itemize}
-    \item \textbf{Weak Pointwise Accuracy vs.\ Constant and Collaborative-Filtering Baselines:} Full persona conditioning ($\psi_u$, $\text{RMSE} = 1.217$) performs \textit{worse} than the constant global-mean predictor ($1.165$), and unconditioned $\psi_\emptyset$ ($1.138$) is only slightly better than the constant baseline, while all three LLM regimes trail user mean ($1.069$), item mean ($1.017$, $\text{NDCG@10} = 0.719$), and Rank-$32$ SVD ($1.036$, $\text{NDCG@10} = 0.700$).
-    \item \textbf{Marginal Calibration vs.\ Pointwise Error Tradeoff:} Conditioning on $\psi_u$ achieves lower marginal rating Wasserstein distance ($W_1 = 0.413$ vs.\ $0.640$ for $\psi_\emptyset$ and $0.526$ for SVD) and raises split-half temporal consistency by $+0.010$ ($0.767$ vs.\ $0.757$, $p < 0.001$; noting that even constant global mean gets $0.756$ from the underlying item sequence's genre overlap). Simultaneously, $\psi_\emptyset$ attains significantly lower per-user RMSE ($p = 0.001$) and higher \texttt{NDCG@10} ($p = 0.020$). Plausibly, unconditioned prompts fall back toward pretraining consensus quality priors that reduce squared error, whereas explicit persona prompts amplify rating dispersion ($W_1$) at the expense of noisier item-level extrapolation; because per-item predictions were not persisted on Bouchet, direct per-user correlation, AUC, and item-popularity regression checks were not computed.
-\end{itemize}
+Table~\ref{tab:fidelity} shows two key patterns. First, zero-shot \texttt{Full Persona} trails constant global mean ($1.217 > 1.165$ RMSE) and all collaborative-filtering baselines (\texttt{Item Mean} $1.017$, \texttt{SVD} $1.036$), while \textbf{Temporal Consistency} is dominated by the user's underlying item-genre sequence (even \texttt{Global Mean} scores $0.756$, making the $+0.010$ gain practically tiny). Second, why does persona prompting lower marginal $W_1$ ($0.413$ vs.\ $0.640$) while increasing RMSE ($1.217$ vs.\ $1.138$)? Statistically, squared error is minimized by the conditional mean $\mathbb{E}[r \mid x]$, which is strictly less dispersed than realized $r$; any predictor spreading expected ratings toward the marginal $[1, 5]$ distribution pays in squared error unless item-level discrimination is high. The rigorous comparison would score RMSE on expected ratings $\mathbb{E}[r]$ and $W_1$ on discrete ratings sampled $r \sim \bm{p}$ (while logging per-user correlation and AUC); because per-query $\bm{p}$ vectors were not saved on Bouchet, testing whether sampling dissolves this tradeoff remains future work.
 
 % ==============================================================================
 % SECTION 5: SCOPE LIMITATIONS AND CONCLUSION
@@ -304,13 +307,13 @@ Table~\ref{tab:fidelity} compares all three live LLM regimes ($27{,}816$ queries
 \section{Limitations, Future Work, and Conclusion}
 \label{sec:limitations}
 
-This study clarifies several boundaries separating a feasibility demonstration from an established sim-to-real advance:
+Several methodological boundaries separate this diagnostic study from a deployed sim-to-real advance:
 \begin{enumerate}
-    \item \textbf{Missing Controls, Update Ratios, and Seed Variance:} Within our single-semester Bouchet GPU allocation, RL experiments used one training seed ($\text{seed}=42$), evaluated on the same $32$ personas and LLM architecture used during training, omitted heuristic Popularity and SVD-Greedy SNIPS baselines on the cluster artifact, and differed in gradient-update ratio ($0.25$ updates/transition for LLM SAC vs.\ $1.0$ for RecSim SAC). A proper compute-matched RecSim control must match both environment steps and gradient updates across $3\text{--}5$ seeds.
-    \item \textbf{Evaluation Protocols and Fine-Tuning:} Fixing the asynchronous completion bias in \texttt{rollout\_llm\_env\_episodes} with a strict $3$-per-archetype quota, testing sensitivity of SNIPS rankings to $\tau_\pi$ and clipping alongside policy-specific FQE, adding per-user AUC/correlation logging in fidelity audits, fine-tuning persona prompts via LoRA on $\mathcal{D}^{\text{init}}$, and unifying cross-domain corpora via shared text encoders remain immediate next steps.
+    \item \textbf{Confounded Controls, Variance, and Artifact Divergence:} All RL agents trained with a single seed ($\text{seed}=42$), rolled out on the same $32$ persona exemplars used in training, and lacked a compute-matched $+64\text{k}$ RecSim control (\texttt{LLM SAC} added $16\text{k}$ gradient updates over $\pi_{\text{stat}}$). Heuristic Popularity and SVD-Greedy SNIPS were omitted on the Bouchet run and instead computed locally because local and Bouchet \texttt{svds} runs generated orthogonally rotated $32$-D bases (local neural checkpoints were not overwritten by Bouchet weights; Appendix~\ref{app:local_snips}).
+    \item \textbf{Evaluation Protocols and Fine-Tuning:} Immediate fixes include replacing async $96$-episode stopping with strict $3$-per-archetype quotas, sweeping $\tau_\pi$/clipping with policy-specific FQE, saving per-item $\bm{p}$ vectors for correlation/AUC and sampled-$W_1$ checks, applying LoRA calibration on $\mathcal{D}^{\text{init}}$, and aligning cross-domain corpora via shared semantic text encoders.
 \end{enumerate}
 
-\textbf{Conclusion.} Coupling continuous SAC to live \texttt{Meta-Llama-3-8B-Instruct} personas is computationally feasible when prompt templating, \texttt{/tokenize}-grounded \texttt{logit\_bias}, and pre-flight health checks prevent silent uniform logprob collapse ($99.98\%$ five-digit coverage, $+111\%$ single-seed training-time quartile return growth). While the held-out MovieLens SNIPS surrogate improves significantly over our base RecSim policy, zero-shot pointwise LLM fidelity trails classical collaborative filtering (with full personas scoring worse than a constant mean on RMSE) and unaligned cross-domain transfer yields a structural null, underscoring why strict simulator diagnostics and matched controls must precede deployment claims.
+\textbf{Conclusion.} Coupling continuous SAC to live \texttt{Meta-Llama-3-8B-Instruct} personas is technically cheap and reliable once chat headers and \texttt{logit\_bias}/\texttt{logprobs=10} eliminate silent fallback collapse ($99.98\%$ coverage, $0\%$ fallbacks). However, while \texttt{LLM SAC} improves over its parametric RecSim-trained warm start on a $\gamma{=}0.99$-discounted per-step MovieLens SNIPS surrogate without a compute-matched control, zero-shot personas are not yet accurate enough raters (trailing constant and collaborative-filtering baselines) for policies trained on them to beat simple heuristics such as \texttt{SVD-Greedy}, async stopping introduces episode-length selection bias, and real cross-domain transfer remains untested behind our uniform-matrix fallback.
 
 % ==============================================================================
 % SECTION 6: AI USAGE DISCLOSURE
@@ -318,10 +321,54 @@ This study clarifies several boundaries separating a feasibility demonstration f
 \section{AI and Large Language Model Usage Disclosure}
 \label{sec:ai_disclosure}
 
-Google Antigravity / Gemini was utilized as an agentic pair-programming assistant to: (a) assist in drafting modular code scaffolding and unit/integration tests across \texttt{src/}, \texttt{scripts/}, and \texttt{tests/}, (b) assist in debugging Slurm cluster resource directives (\texttt{education\_gpu} and \texttt{day} partitions) and vLLM OpenAI \texttt{logit\_bias} / chat-template tokenization behavior, (c) generate reproducible plotting routines in \texttt{matplotlib}, and (d) assist in typesetting this final report in \LaTeX{} from precomputed empirical logs. All mathematical formulations, experimental executions, and intellectual findings remain the sole responsibility of the author.
+Google Antigravity / Gemini was used as a pair-programming tool to draft modular code and tests across \texttt{src/}, \texttt{scripts/}, and \texttt{tests/}, debug Slurm directives and vLLM tokenization, generate \texttt{matplotlib} plots, and typeset this report in \LaTeX{} from empirical logs. All mathematical formulations, runs, and conclusions remain the sole responsibility of the author.
 
-\vspace{10pt}
+\clearpage
 \bibliographystyle{unsrtnat}
+\setlength{\bibsep}{3.0pt}
 \bibliography{references}
+
+% ==============================================================================
+% APPENDIX
+% ==============================================================================
+\appendix
+
+\section{Yale Bouchet vLLM Serving and Tokenization Details}
+\label{app:vllm_cluster}
+
+Live inference ran on Yale Bouchet (\texttt{vllm serve meta-llama/Meta-Llama-3-8B-Instruct --enable-prefix-caching --gpu-memory-utilization 0.90 --max-model-len 4096 --enforce-eager}). Two cluster-specific constraints shaped \texttt{VLLMFeedbackProvider} (\texttt{src/envs/llm\_persona\_env.py}):
+\begin{itemize}
+    \item \textbf{Duplicate BOS Prevention:} Querying \texttt{POST /tokenize} revealed that vLLM's completions endpoint auto-prepends token ID $128000$ (\texttt{<|begin\_of\_text|>}). We therefore set \texttt{include\_bos=False} when building Llama-3 chat headers and resolved single-token digit IDs $[16, 17, 18, 19, 20]$ dynamically for \texttt{"1".."5"}.
+    \item \textbf{PyTorch Greedy Routing (\texttt{temperature=0.0}):} Passing \texttt{temperature > 0} on Bouchet compute nodes triggered FlashInfer JIT compilation failures due to missing \texttt{/usr/local/cuda/bin/nvcc}. Fixing \texttt{temperature=0.0} routed vLLM V1 through PyTorch greedy selection while client softmax extracted full $5$-way probabilities.
+\end{itemize}
+
+\section{Local SNIPS Diagnostics: ESS, Clipping, Heuristic Baselines, and Basis Sensitivity}
+\label{app:local_snips}
+
+To address SNIPS overlap diagnostics, surrogate temperature sensitivity, and heuristic baselines without re-running Bouchet GPUs, we evaluated the exact $300$ held-out MovieLens trajectories ($26{,}872$ steps; \texttt{Random} reproduces Bouchet identically at $+0.4881$/$+0.3873$) locally against \texttt{data\_splits.pkl} and local Rank-$32$ embeddings (Table~\ref{tab:local_snips}). Because sparse \texttt{svds} runs without a fixed initial vector generated rotated coordinate bases between local ($11/4$) and Bouchet ($12/2$), local neural checkpoints differ from Bouchet's checkpoints (and loading Bouchet's \texttt{sac\_llm\_persona.pt} directly against unaligned local item embeddings drops SNIPS from $+0.721$ to $+0.565$, illustrating rotational basis sensitivity).
+
+\begin{table}[htb]
+\centering
+\caption{\textbf{Local SNIPS Diagnostics, ESS, Clipping, and Heuristic Baselines ($300$ Trajectories, $26{,}872$ Steps).} Neural rows (\texttt{CQL}, \texttt{RecSim}, \texttt{LLM}) use local $11/4$ embeddings/checkpoints (or Bouchet \texttt{sac\_llm\_persona.pt} unaligned); \texttt{Random}, \texttt{Popularity}, and \texttt{SVD-Greedy} depend only on \texttt{data\_splits.pkl} inner products.}
+\label{tab:local_snips}
+\small
+\renewcommand{\arraystretch}{1.04}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Policy} & \multicolumn{3}{c}{\textbf{Uniform Prior ($\tau_\pi = 0.1$)}} & \multicolumn{3}{c}{\textbf{Empirical Prior ($\tau_\pi = 0.1$)}} & \textbf{Uniform Global ($\tau_\pi=0.25$ / $0.5$)} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-8}
+& \textbf{Global} & \textbf{ESS (\%)} & \textbf{Clipped \%} & \textbf{Global} & \textbf{ESS (\%)} & \textbf{Clipped \%} & \textbf{Global} \\
+\midrule
+Random & $+0.488$ & $7.4\%$ & $0.48\%$ & $+0.387$ & $6.3\%$ & $0.48\%$ & $+0.504$ / $+0.510$ \\
+Popularity & $+0.668$ & $9.2\%$ & $0.10\%$ & $+0.561$ & $4.8\%$ & $0.14\%$ & $+0.576$ / $+0.545$ \\
+SVD-Greedy & $+0.786$ & $7.2\%$ & $0.80\%$ & $+0.723$ & $5.5\%$ & $0.46\%$ & $+0.649$ / $+0.581$ \\
+Local CQL & $+0.699$ & $7.0\%$ & $0.66\%$ & $+0.609$ & $5.8\%$ & $0.46\%$ & $+0.601$ / $+0.558$ \\
+Local RecSim SAC & $+0.573$ & $6.1\%$ & $0.35\%$ & $+0.473$ & $5.0\%$ & $0.34\%$ & $+0.543$ / $+0.530$ \\
+Bouchet LLM SAC (unaligned) & $+0.565$ & $6.7\%$ & $0.47\%$ & $+0.437$ & $5.5\%$ & $0.36\%$ & $+0.537$ / $+0.525$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \end{document}

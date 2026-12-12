@@ -1,4 +1,4 @@
-# Robust Reinforcement Learning for Recommender Systems via *In Silico* LLM Personas
+# Reinforcement Learning for Recommender Systems via *In Silico* LLM Personas: Feasibility and Simulator Diagnostics
 
 [![Yale SDS 6190](https://img.shields.io/badge/Yale-SDS%206190-00356B.svg)](https://statistics.yale.edu/)
 [![NeurIPS Preprint](https://img.shields.io/badge/Format-NeurIPS%202026-brightgreen.svg)](Proposal/project_proposal_v3.pdf)

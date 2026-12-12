@@ -48,44 +48,47 @@ def render_milestone3_figures(
     x_idx = np.arange(len(present_policies))
 
     # ==========================================================================
-    # Figure 1: Held-Out MovieLens OPE + KuaiRec Multi-Step Transfer + Cross-Sim
+    # Figure 1: Held-Out MovieLens SNIPS + Synthetic Pipeline Check + Cross-Sim
     # ==========================================================================
     fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.8))
 
-    # Panel A: MovieLens Held-Out SNIPS (left y-axis) & Normalized DR (right y-axis)
+    # Panel A: MovieLens Held-Out SNIPS (Uniform & Empirical Traj. 95% CI + Global SNIPS)
     ax0 = axes[0]
-    snips_vals = [res["movielens_ope"]["uniform"][p]["snips_global"] for p in present_policies]
-    dr_vals = [res["movielens_ope"]["uniform"][p]["dr_normalized"] for p in present_policies]
-    dr_errs = [
+    w = 0.36
+    uni_g = [res["movielens_ope"]["uniform"][p]["snips_global"] for p in present_policies]
+    uni_t = [res["movielens_ope"]["uniform"][p]["snips_traj_boot"]["mean"] for p in present_policies]
+    uni_err = np.array([
         [
-            max(0.0, res["movielens_ope"]["uniform"][p]["dr_boot"]["mean"] - res["movielens_ope"]["uniform"][p]["dr_boot"]["ci_low"]),
-            max(0.0, res["movielens_ope"]["uniform"][p]["dr_boot"]["ci_high"] - res["movielens_ope"]["uniform"][p]["dr_boot"]["mean"]),
+            max(0.0, res["movielens_ope"]["uniform"][p]["snips_traj_boot"]["mean"] - res["movielens_ope"]["uniform"][p]["snips_traj_boot"]["ci_low"]),
+            max(0.0, res["movielens_ope"]["uniform"][p]["snips_traj_boot"]["ci_high"] - res["movielens_ope"]["uniform"][p]["snips_traj_boot"]["mean"]),
         ]
         for p in present_policies
-    ]
-    dr_yerr = np.array(dr_errs).T
+    ]).T
 
-    w = 0.36
-    ax0.bar(x_idx - w / 2, snips_vals, width=w, color="#2b5c8f", alpha=0.9, label="SNIPS (left)")
-    ax0.set_ylabel("SNIPS Score", color="#2b5c8f")
-    ax0.tick_params(axis="y", labelcolor="#2b5c8f")
-    ax0.set_ylim(0.0, max(0.95, max(snips_vals) * 1.25))
+    emp_g = [res["movielens_ope"]["empirical"][p]["snips_global"] for p in present_policies]
+    emp_t = [res["movielens_ope"]["empirical"][p]["snips_traj_boot"]["mean"] for p in present_policies]
+    emp_err = np.array([
+        [
+            max(0.0, res["movielens_ope"]["empirical"][p]["snips_traj_boot"]["mean"] - res["movielens_ope"]["empirical"][p]["snips_traj_boot"]["ci_low"]),
+            max(0.0, res["movielens_ope"]["empirical"][p]["snips_traj_boot"]["ci_high"] - res["movielens_ope"]["empirical"][p]["snips_traj_boot"]["mean"]),
+        ]
+        for p in present_policies
+    ]).T
+
+    ax0.bar(x_idx - w / 2, uni_t, width=w, yerr=uni_err, capsize=3.5, color="#4c78a8", alpha=0.92, label="Uniform Prior (Traj. 95% CI)")
+    ax0.bar(x_idx + w / 2, emp_t, width=w, yerr=emp_err, capsize=3.5, color="#e68a2e", alpha=0.92, label="Empirical Prior (Traj. 95% CI)")
+    ax0.scatter(x_idx - w / 2, uni_g, marker="D", s=45, color="#17324d", zorder=5, label="Global SNIPS")
+    ax0.scatter(x_idx + w / 2, emp_g, marker="D", s=45, color="#8a4408", zorder=5)
+
+    ax0.set_ylabel("SNIPS Score (Reward Units)")
+    ax0.set_ylim(0.0, 0.86)
     ax0.set_xticks(x_idx)
     ax0.set_xticklabels(present_policies, rotation=15, ha="right")
-    ax0.set_title("MovieLens-1M Held-Out OPE", fontsize=12, fontweight="bold")
+    ax0.set_title("MovieLens-1M Held-Out SNIPS", fontsize=12, fontweight="bold")
     ax0.grid(True, axis="y", linestyle="--", alpha=0.4)
+    ax0.legend(loc="upper left", fontsize=8.0)
 
-    ax0_twin = ax0.twinx()
-    ax0_twin.bar(x_idx + w / 2, dr_vals, width=w, yerr=dr_yerr, capsize=3.5, color="#e67e22", alpha=0.9, label="Norm. DR (right)")
-    ax0_twin.set_ylabel("Normalized DR (95% CI)", color="#d35400")
-    ax0_twin.tick_params(axis="y", labelcolor="#d35400")
-    ax0_twin.set_ylim(0.0, max(dr_vals) * 1.28 if max(dr_vals) > 0 else 1.0)
-
-    l0, lb0 = ax0.get_legend_handles_labels()
-    l0t, lb0t = ax0_twin.get_legend_handles_labels()
-    ax0.legend(l0 + l0t, lb0 + lb0t, loc="upper left", fontsize=8.5)
-
-    # Panel B: KuaiRec Zero-Shot Multi-Step Cumulative Return & Hit Rate
+    # Panel B: Synthetic Uniform(0.5, 4.5) Pipeline Sanity Check
     ax1 = axes[1]
     kr_policies = [p for p in present_policies if p in res.get("kuairec", {})]
     kr_x = np.arange(len(kr_policies))
@@ -113,7 +116,7 @@ def render_milestone3_figures(
     ax1.axhline(0.0, color="gray", linestyle=":", linewidth=1.0)
     ax1.set_xticks(kr_x)
     ax1.set_xticklabels(kr_policies, rotation=15, ha="right")
-    ax1.set_title("KuaiRec Zero-Shot Multi-Step Transfer", fontsize=12, fontweight="bold")
+    ax1.set_title("Synthetic Pipeline Check (Uniform(0.5, 4.5))", fontsize=12, fontweight="bold")
     ax1.set_ylabel("Cumulative Return (H=20)")
     ax1.grid(True, axis="y", linestyle="--", alpha=0.4)
     min_y = min(kr_rets) - max(kr_errs[0]) if len(kr_rets) else -0.3
@@ -122,7 +125,7 @@ def render_milestone3_figures(
 
     for b, hit_pct in zip(bars_ret, kr_hits):
         h = b.get_height()
-        label_y = h * 0.35 if abs(h) > 0.06 else (0.015 if h >= 0 else -0.025)
+        label_y = h * 0.45 if abs(h) > 0.06 else (0.015 if h >= 0 else -0.025)
         ax1.text(
             b.get_x() + b.get_width() / 2,
             label_y,
@@ -138,15 +141,22 @@ def render_milestone3_figures(
     ax2 = axes[2]
     stat_rets = [res["cross_simulator"]["M_stat"][p]["mean_return"] for p in present_policies]
     llm_rets = [res["cross_simulator"]["M_LLM"][p]["mean_return"] for p in present_policies]
+    llm_errs = np.array([
+        [
+            max(0.0, res["cross_simulator"]["M_LLM"][p]["return_boot"]["mean"] - res["cross_simulator"]["M_LLM"][p]["return_boot"]["ci_low"]),
+            max(0.0, res["cross_simulator"]["M_LLM"][p]["return_boot"]["ci_high"] - res["cross_simulator"]["M_LLM"][p]["return_boot"]["mean"]),
+        ]
+        for p in present_policies
+    ]).T
     ax2.bar(x_idx - w / 2, stat_rets, width=w, color="#d95f02", alpha=0.88, label=r"Statistical Sim ($\mathcal{M}_{\mathrm{stat}}$)")
-    ax2.bar(x_idx + w / 2, llm_rets, width=w, color="#1b9e77", alpha=0.88, label=r"LLM Persona Sim ($\mathcal{M}_{\mathrm{LLM}}$)")
+    ax2.bar(x_idx + w / 2, llm_rets, width=w, yerr=llm_errs, capsize=3.5, color="#1b9e77", alpha=0.88, label=r"LLM Persona Sim ($\mathcal{M}_{\mathrm{LLM}}$)")
     ax2.axhline(0.0, color="gray", linestyle=":", linewidth=1.0)
     ax2.set_xticks(x_idx)
     ax2.set_xticklabels(present_policies, rotation=15, ha="right")
     ax2.set_title(r"Cross-Simulator Return ($\mathcal{M}_{\mathrm{stat}}$ vs. $\mathcal{M}_{\mathrm{LLM}}$)", fontsize=12, fontweight="bold")
     ax2.set_ylabel("Mean Episode Return")
     ax2.grid(True, axis="y", linestyle="--", alpha=0.4)
-    ax2.legend(loc="best", fontsize=9)
+    ax2.legend(loc="upper left", fontsize=8.5)
 
     plt.tight_layout()
     fig1_path = output_dir / "milestone3_fig1_transfer_and_kuairec.png"
